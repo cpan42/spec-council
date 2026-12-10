@@ -1,0 +1,156 @@
+import { mkdir, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { Hono } from 'hono';
+import type { CouncilOrchestrator } from '../orchestrator/runner.js';
+import { buildExportMarkdown } from '../orchestrator/judge.js';
+import type { JsonSessionStore } from '../store/jsonStore.js';
+
+export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: JsonSessionStore): Hono {
+  const app = new Hono();
+
+  app.get('/sessions', async (c) => {
+    const sessions = await store.list();
+    return c.json({ sessions });
+  });
+
+  app.post('/sessions', async (c) => {
+    try {
+      const body = await c.req.json();
+      const workspacePath = path.resolve(String(body.workspacePath ?? '').trim());
+      try {
+        const s = await stat(workspacePath);
+        if (!s.isDirectory()) return c.json({ error: 'workspacePath is not a directory' }, 400);
+      } catch {
+        return c.json({ error: `Directory not found: ${workspacePath}` }, 400);
+      }
+
+      const session = await orchestrator.createSession({
+        title: body.title,
+        workspacePath,
+        members: Array.isArray(body.members) ? body.members : [],
+      });
+
+      if (typeof body.initialPrompt === 'string' && body.initialPrompt.trim()) {
+        await orchestrator.dispatchRound(session.id, {
+          prompt: body.initialPrompt,
+          kind: 'initial',
+        });
+      }
+
+      const fresh = (await orchestrator.getSession(session.id)) ?? session;
+      return c.json({ session: fresh }, 201);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.get('/sessions/:id', async (c) => {
+    const session = await orchestrator.getSession(c.req.param('id'));
+    if (!session) return c.json({ error: 'Session not found' }, 404);
+    return c.json({ session });
+  });
+
+  app.delete('/sessions/:id', async (c) => {
+    await orchestrator.deleteSession(c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  app.post('/sessions/:id/rounds', async (c) => {
+    try {
+      const body = await c.req.json();
+      const round = await orchestrator.dispatchRound(c.req.param('id'), {
+        prompt: String(body.prompt ?? ''),
+        kind: body.kind,
+        targetMemberIds: Array.isArray(body.targetMemberIds) ? body.targetMemberIds : undefined,
+      });
+      return c.json({ round }, 201);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.post('/sessions/:id/rounds/:roundId/members/:memberId/cancel', (c) => {
+    const cancelled = orchestrator.cancelMember(
+      c.req.param('id'),
+      c.req.param('roundId'),
+      c.req.param('memberId'),
+    );
+    return c.json({ cancelled });
+  });
+
+  app.post('/sessions/:id/rounds/:roundId/members/:memberId/retry', async (c) => {
+    try {
+      await orchestrator.retryMember(c.req.param('id'), c.req.param('roundId'), c.req.param('memberId'));
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.post('/sessions/:id/judge', async (c) => {
+    try {
+      const body = await c.req.json();
+      const reviews = await orchestrator.runLeaderReviews(c.req.param('id'), {
+        leaders: Array.isArray(body.leaders) ? body.leaders : [],
+        blindMode: body.blindMode !== false,
+        judgePrompt: typeof body.judgePrompt === 'string' ? body.judgePrompt : undefined,
+        includedRoundIds: Array.isArray(body.includedRoundIds) ? body.includedRoundIds : undefined,
+        includedMemberIds: Array.isArray(body.includedMemberIds) ? body.includedMemberIds : undefined,
+      });
+      return c.json({ reviews }, 201);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.post('/sessions/:id/reviews/:reviewId/followup', async (c) => {
+    try {
+      const body = await c.req.json();
+      const turn = await orchestrator.followUpLeader(
+        c.req.param('id'),
+        c.req.param('reviewId'),
+        String(body.prompt ?? ''),
+      );
+      return c.json({ turn }, 201);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.post('/sessions/:id/reviews/:reviewId/turns/:turnId/cancel', (c) => {
+    const cancelled = orchestrator.cancelLeaderTurn(
+      c.req.param('id'),
+      c.req.param('reviewId'),
+      c.req.param('turnId'),
+    );
+    return c.json({ cancelled });
+  });
+
+  app.post('/sessions/:id/export', async (c) => {
+    try {
+      const session = await orchestrator.getSession(c.req.param('id'));
+      if (!session) return c.json({ error: 'Session not found' }, 404);
+      const body = await c.req.json().catch(() => ({}));
+      const markdown = buildExportMarkdown(session, {
+        reviewId: typeof body.reviewId === 'string' ? body.reviewId : undefined,
+        includeDecisionAppendix: Boolean(body.includeDecisionAppendix),
+        includeRawProposals: Boolean(body.includeRawProposals),
+      });
+
+      if (typeof body.saveToPath === 'string' && body.saveToPath.trim()) {
+        const targetPath = path.isAbsolute(body.saveToPath.trim())
+          ? path.resolve(body.saveToPath.trim())
+          : path.resolve(session.workspacePath, body.saveToPath.trim());
+        await mkdir(path.dirname(targetPath), { recursive: true });
+        await writeFile(targetPath, markdown, 'utf8');
+        return c.json({ markdown, savedPath: targetPath });
+      }
+
+      return c.json({ markdown });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  return app;
+}

@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  /* Custom subtle dark scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(113, 113, 122, 0.35);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(161, 161, 170, 0.5);
+  }
+}
+
+/* Enhanced Markdown table & code readability inside dark prose */
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.prose th {
+  background-color: rgba(39, 39, 42, 0.85);
+  border: 1px solid rgba(63, 63, 70, 0.8);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.prose td {
+  border: 1px solid rgba(63, 63, 70, 0.6);
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+}
+.prose pre {
+  background-color: #09090b;
+  border: 1px solid rgba(63, 63, 70, 0.7);
+}
