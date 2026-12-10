@@ -1,0 +1,17 @@
+做复杂的 tech design 时候，我的个人习惯是同一个问题需要让多个 agent 里的多个LLM来进行分别回答，再交叉比较，能发现单个模型容易漏的盲点/风险等。 
+并且可以把不同方案交叉融合，取长补短，往往能得到一个较好的方案。
+
+现在的做法很繁琐：
+- 为每个 agent 单开一个terminal, 比如开启 agy, codex, claude code, opencode 等。有时一个 agent 开多个为了用多个不同的 LLM, 比如 opencode 开多个，
+分别试deepseek, kimi, glm, minmax 等
+- 同一个问题要复制粘贴到每个 termina里
+- 追问时候（追问问题相同或者略有差异）， 要在每个窗口里重复操作
+- 最后考人工阅读，比较，汇总多份很长的回答，或者让一个 Leader LLM来汇总，再和 leader LLM 继续交互。仍然比较麻烦
+
+希望做一个本地 app（可以是网页形式例如打开 localhost:3000 使用）, 可以在需要多个 agent/LLM 来回答相同问题的时候，有一个聚合的平台，初步方式是可以在网页上进行聚合操作：
+- 选中多个想要回答的 agent和每个 agent 的 Model， 
+- 输入问题，发送到多个 agent/Model
+- 收集回答，可以方便看到每个的不同答案
+- 选中一个 leader LLM, 对多个回答进行评判汇总。 当然 leader LLM 也可以是多个，比如选每个 model 的最强模型， 让他们都来 交叉review， 最后再人工 review 判断
+
+等人工判断完，就好了 tech design, 这个 ai-council 的工具的任务也就完成了。
