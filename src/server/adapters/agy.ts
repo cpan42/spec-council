@@ -119,7 +119,7 @@ export function parseAgyModels(stdout: string): AgentModelOption[] {
   const models: AgentModelOption[] = [];
   for (const line of cleaned) {
     if (line.toLowerCase().includes('fetching available models')) continue;
-    const match = line.match(/^([a-z0-9][a-z0-9._-]+)\s{2,}(.+)$/);
+    const match = line.match(/^([a-z0-9][a-z0-9._-]+)(?:\t+|\s{2,})(.+)$/);
     if (match) {
       models.push({ id: match[1], label: `${match[2].trim()} (${match[1]})` });
     }

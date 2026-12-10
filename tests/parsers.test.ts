@@ -228,7 +228,7 @@ describe('CLI JSONL stream parsers', () => {
     expect(oc.map((m) => m.id)).toEqual(['deepseek/deepseek-v4-pro', 'moonshotai-cn/kimi-k3']);
 
     const agy = parseAgyModels(
-      '\r⠋ Fetching available models...\rgemini-4-neon-high             Gemini 4 Neon (High)\nclaude-opus-5-5-high           Claude Opus 5.5 (High)\n',
+      '\r⠋ Fetching available models...\rgemini-4-neon-high             Gemini 4 Neon (High)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n',
     );
     expect(agy.map((m) => m.id)).toEqual(['gemini-4-neon-high', 'claude-opus-5-5-high']);
   });
