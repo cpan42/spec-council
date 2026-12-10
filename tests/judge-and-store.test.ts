@@ -1,0 +1,139 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { CouncilSession } from '../src/shared/types.js';
+import { compareSnapshots, gitSnapshot } from '../src/server/orchestrator/gitGuard.js';
+import { buildExportMarkdown, buildJudgePrompt } from '../src/server/orchestrator/judge.js';
+import { JsonSessionStore } from '../src/server/store/jsonStore.js';
+
+function sampleSession(): CouncilSession {
+  return {
+    id: 'sc_test_1',
+    title: 'Design Event Bus',
+    workspacePath: '/tmp/example-repo',
+    members: [
+      { id: 'm1', agentId: 'claude', model: 'opus', label: 'Claude Code · opus' },
+      { id: 'm2', agentId: 'opencode', model: 'deepseek/deepseek-v4-pro', label: 'OpenCode · deepseek-v4-pro' },
+    ],
+    rounds: [
+      {
+        id: 'r1',
+        index: 1,
+        kind: 'initial',
+        prompt: 'Design an in-process event bus with backpressure.',
+        targetMemberIds: ['m1', 'm2'],
+        responses: {
+          m1: { memberId: 'm1', status: 'done', content: 'Use bounded ring buffer per subscriber.', activities: [] },
+          m2: { memberId: 'm2', status: 'done', content: 'Use async generator queue with drop-oldest.', activities: [] },
+        },
+        createdAt: 1000,
+      },
+    ],
+    leaderReviews: [
+      {
+        id: 'rev1',
+        leader: { id: 'l1', agentId: 'codex', model: 'default', label: 'Codex CLI · default' },
+        blindMode: true,
+        proposalMapping: { 'Proposal A': 'm2', 'Proposal B': 'm1' },
+        includedRoundIds: ['r1'],
+        judgePrompt: 'Judge prompt',
+        turns: [
+          {
+            id: 't1',
+            role: 'leader',
+            content: '## 1. Executive Verdict\nCombine ring buffer with drop-oldest policy.',
+            status: 'done',
+            ts: 2000,
+          },
+        ],
+        createdAt: 2000,
+      },
+    ],
+    createdAt: 1000,
+    updatedAt: 2000,
+  };
+}
+
+describe('buildJudgePrompt & buildExportMarkdown', () => {
+  it('anonymizes identities in blindMode and preserves mapping', () => {
+    const payload = buildJudgePrompt(sampleSession(), { blindMode: true, rng: () => 0.1 });
+    expect(Object.keys(payload.proposalMapping)).toEqual(['Proposal A', 'Proposal B']);
+    expect(payload.fullPrompt).toContain('## Proposal A');
+    expect(payload.fullPrompt).toContain('## Proposal B');
+    // Real agent/model names must not leak into blind judge prompt
+    expect(payload.fullPrompt).not.toContain('Claude Code');
+    expect(payload.fullPrompt).not.toContain('deepseek-v4-pro');
+  });
+
+  it('includes agent/model labels when blindMode is false', () => {
+    const payload = buildJudgePrompt(sampleSession(), { blindMode: false });
+    expect(payload.fullPrompt).toContain('Claude Code · opus');
+    expect(payload.fullPrompt).toContain('OpenCode · deepseek-v4-pro');
+  });
+
+  it('exports final design with optional ADR appendix and raw proposals', () => {
+    const md = buildExportMarkdown(sampleSession(), {
+      includeDecisionAppendix: true,
+      includeRawProposals: true,
+    });
+    expect(md).toContain('# Design Event Bus');
+    expect(md).toContain('Combine ring buffer with drop-oldest policy.');
+    expect(md).toContain('Appendix: Spec Council Decision Record');
+    expect(md).toContain('**Proposal A**: OpenCode · deepseek-v4-pro');
+    expect(md).toContain('Appendix: Raw Council Transcript');
+    expect(md).toContain('Use bounded ring buffer per subscriber.');
+  });
+});
+
+describe('gitGuard', () => {
+  it('detects untouched workspaces and flags newly created or modified files', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'sc-gitguard-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      await writeFile(path.join(dir, 'a.txt'), 'v1\n');
+      execFileSync('git', ['add', '.'], { cwd: dir });
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], { cwd: dir });
+
+      const before = await gitSnapshot(dir);
+      const afterClean = await gitSnapshot(dir);
+      expect(compareSnapshots(before, afterClean)).toMatchObject({
+        isGitRepo: true,
+        cleanBefore: true,
+        cleanAfter: true,
+        changedFiles: [],
+      });
+
+      // Simulate accidental mutation
+      await writeFile(path.join(dir, 'leaked.txt'), 'oops');
+      const afterDirty = await gitSnapshot(dir);
+      const report = compareSnapshots(before, afterDirty);
+      expect(report.cleanAfter).toBe(false);
+      expect(report.changedFiles).toContain('leaked.txt');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('JsonSessionStore', () => {
+  it('saves, loads, lists, and deletes sessions atomically', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'sc-store-'));
+    try {
+      const store = new JsonSessionStore(dir);
+      await store.init();
+      const s = sampleSession();
+      await store.save(s);
+      const loaded = await store.get(s.id);
+      expect(loaded?.title).toBe('Design Event Bus');
+      const list = await store.list();
+      expect(list).toHaveLength(1);
+      expect(list[0].leaderReviewCount).toBe(1);
+      await store.delete(s.id);
+      expect(await store.get(s.id)).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
