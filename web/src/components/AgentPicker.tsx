@@ -59,6 +59,7 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
   const installed = agents.filter((a) => a.installed);
   const [activeAgentId, setActiveAgentId] = useState<AgentId>(() => installed[0]?.id ?? 'claude');
   const [modelSearch, setModelSearch] = useState('');
+  const [selectedFamily, setSelectedFamily] = useState<string | null>(null);
   const [customModel, setCustomModel] = useState('');
 
   const activeAgent = agents.find((a) => a.id === activeAgentId) ?? installed[0] ?? agents[0];
@@ -83,6 +84,16 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
     if (!useFamilyColumns) return [];
     return groupModelsByFamily(filteredModels.filter((m) => m.id !== 'default'));
   }, [filteredModels, useFamilyColumns]);
+
+  const activeFamily = useMemo(
+    () => (selectedFamily && familyGroups.some((g) => g.family === selectedFamily) ? selectedFamily : null),
+    [selectedFamily, familyGroups],
+  );
+
+  const visibleFamilyGroups = useMemo(
+    () => (activeFamily ? familyGroups.filter((g) => g.family === activeFamily) : familyGroups),
+    [familyGroups, activeFamily],
+  );
 
   const addMember = (agent: AgentInfo, modelId: string) => {
     const cleanModel = modelId.trim() || 'default';
@@ -151,6 +162,7 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
                 onClick={() => {
                   setActiveAgentId(a.id);
                   setModelSearch('');
+                  setSelectedFamily(null);
                   setCustomModel('');
                 }}
                 disabled={!a.installed}
@@ -195,90 +207,166 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
             {useFamilyColumns ? (
               <div className="space-y-2">
                 {(defaultOption || familyGroups.length > 0) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    {defaultOption ? (() => {
-                      const count = selected.filter(
-                        (s) => s.agentId === activeAgent.id && s.model === defaultOption.id,
-                      ).length;
-                      return (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {defaultOption &&
+                      (() => {
+                        const count = selected.filter(
+                          (s) => s.agentId === activeAgent.id && s.model === defaultOption.id,
+                        ).length;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => addMember(activeAgent, defaultOption.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+                              count > 0
+                                ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                                : 'border-zinc-700/70 bg-zinc-950/70 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100'
+                            }`}
+                            title={defaultOption.label}
+                          >
+                            <Plus className="h-3 w-3 opacity-70" />
+                            <span className="font-mono text-[11px]">{defaultOption.id}</span>
+                            {count > 0 && (
+                              <span className="ml-0.5 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
+                                ×{count}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })()}
+
+                    {familyGroups.length > 1 && (
+                      <>
+                        <span className="mx-0.5 h-4 w-px bg-zinc-800" />
                         <button
                           type="button"
-                          onClick={() => addMember(activeAgent, defaultOption.id)}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
-                            count > 0
-                              ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
-                              : 'border-zinc-700/70 bg-zinc-950/70 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100'
+                          onClick={() => setSelectedFamily(null)}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
+                            activeFamily === null
+                              ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-200'
+                              : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                           }`}
-                          title={defaultOption.label}
                         >
-                          <Plus className="h-3 w-3 opacity-70" />
-                          <span className="font-mono text-[11px]">{defaultOption.id}</span>
-                          <span className="text-[10px] text-zinc-500">({defaultOption.label})</span>
-                          {count > 0 && (
-                            <span className="ml-0.5 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
-                              ×{count}
-                            </span>
-                          )}
+                          All
+                          <span className="font-mono text-[10px] opacity-75">{familyGroups.length}</span>
                         </button>
-                      );
-                    })() : (
-                      <span />
+                        {familyGroups.map(({ family, models }) => {
+                          const isSelected = activeFamily === family;
+                          return (
+                            <button
+                              key={family}
+                              type="button"
+                              onClick={() => setSelectedFamily(isSelected ? null : family)}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] transition ${
+                                isSelected
+                                  ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200'
+                                  : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                              }`}
+                              title={`Filter to ${family} (${models.length} models)`}
+                            >
+                              <span>{family}</span>
+                              <span className="text-[10px] opacity-70">{models.length}</span>
+                            </button>
+                          );
+                        })}
+                      </>
                     )}
-                    <span className="text-[11px] text-zinc-500">
-                      {familyGroups.length} families · {familyGroups.reduce((n, g) => n + g.models.length, 0)} models
-                    </span>
                   </div>
                 )}
 
-                {familyGroups.length > 0 ? (
-                  <div className="flex gap-2.5 overflow-x-auto pb-1.5">
-                    {familyGroups.map(({ family, models }) => (
-                      <div
-                        key={family}
-                        className="flex w-56 shrink-0 flex-col overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-950/60"
-                      >
-                        <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/90 px-2.5 py-1.5">
-                          <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-200">
-                            {family}
-                          </span>
-                          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                            {models.length}
-                          </span>
-                        </div>
-                        <div className="max-h-56 space-y-1 overflow-y-auto p-1.5">
-                          {models.map((m) => {
-                            const count = selected.filter(
-                              (s) => s.agentId === activeAgent.id && s.model === m.id,
-                            ).length;
-                            const displayName = m.id.includes('/') ? m.id.split('/').slice(1).join('/') : m.id;
-                            return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => addMember(activeAgent, m.id)}
-                                className={`flex w-full items-center justify-between gap-1.5 rounded border px-2 py-1 text-left text-xs transition ${
-                                  count > 0
-                                    ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
-                                    : 'border-transparent bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-zinc-100'
-                                }`}
-                                title={`${m.label} (${m.id})`}
-                              >
-                                <span className="flex min-w-0 items-center gap-1">
-                                  <Plus className="h-3 w-3 shrink-0 opacity-60" />
-                                  <span className="truncate font-mono text-[11px]">{displayName}</span>
-                                </span>
-                                {count > 0 && (
-                                  <span className="shrink-0 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
-                                    ×{count}
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
+                {visibleFamilyGroups.length > 0 ? (
+                  activeFamily && visibleFamilyGroups.length === 1 ? (
+                    <div className="overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-950/60">
+                      <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/90 px-3 py-1.5">
+                        <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-200">
+                          {visibleFamilyGroups[0].family}
+                        </span>
+                        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                          {visibleFamilyGroups[0].models.length} models
+                        </span>
                       </div>
-                    ))}
-                  </div>
+                      <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto p-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {visibleFamilyGroups[0].models.map((m) => {
+                          const count = selected.filter(
+                            (s) => s.agentId === activeAgent.id && s.model === m.id,
+                          ).length;
+                          const displayName = m.id.includes('/') ? m.id.split('/').slice(1).join('/') : m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => addMember(activeAgent, m.id)}
+                              className={`flex w-full items-center justify-between gap-1.5 rounded border px-2 py-1 text-left text-xs transition ${
+                                count > 0
+                                  ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                                  : 'border-transparent bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-zinc-100'
+                              }`}
+                              title={`${m.label} (${m.id})`}
+                            >
+                              <span className="flex min-w-0 items-center gap-1">
+                                <Plus className="h-3 w-3 shrink-0 opacity-60" />
+                                <span className="truncate font-mono text-[11px]">{displayName}</span>
+                              </span>
+                              {count > 0 && (
+                                <span className="shrink-0 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
+                                  ×{count}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2.5 overflow-x-auto pb-1.5">
+                      {visibleFamilyGroups.map(({ family, models }) => (
+                        <div
+                          key={family}
+                          className="flex w-56 shrink-0 flex-col overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-950/60"
+                        >
+                          <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/90 px-2.5 py-1.5">
+                            <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-200">
+                              {family}
+                            </span>
+                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                              {models.length}
+                            </span>
+                          </div>
+                          <div className="max-h-56 space-y-1 overflow-y-auto p-1.5">
+                            {models.map((m) => {
+                              const count = selected.filter(
+                                (s) => s.agentId === activeAgent.id && s.model === m.id,
+                              ).length;
+                              const displayName = m.id.includes('/') ? m.id.split('/').slice(1).join('/') : m.id;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  onClick={() => addMember(activeAgent, m.id)}
+                                  className={`flex w-full items-center justify-between gap-1.5 rounded border px-2 py-1 text-left text-xs transition ${
+                                    count > 0
+                                      ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                                      : 'border-transparent bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-zinc-100'
+                                  }`}
+                                  title={`${m.label} (${m.id})`}
+                                >
+                                  <span className="flex min-w-0 items-center gap-1">
+                                    <Plus className="h-3 w-3 shrink-0 opacity-60" />
+                                    <span className="truncate font-mono text-[11px]">{displayName}</span>
+                                  </span>
+                                  {count > 0 && (
+                                    <span className="shrink-0 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
+                                      ×{count}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
                 ) : (
                   !defaultOption && (
                     <span className="text-xs text-zinc-500">No models match “{modelSearch}”.</span>
