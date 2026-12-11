@@ -1,9 +1,27 @@
 {
   "name": "spec-council",
   "version": "0.1.0",
-  "description": "Local-first multi-coding-agent deliberation and Design Diff platform for complex Tech Design & Specs.",
+  "description": "Local-first multi-coding-agent deliberation and blind Design Diff workbench for complex Tech Design & Specs. Zero extra API keys.",
   "type": "module",
   "license": "MIT",
+  "author": "Chuan Pan",
+  "homepage": "https://github.com/cpan42/spec-council#readme",
+  "bugs": {
+    "url": "https://github.com/cpan42/spec-council/issues"
+  },
+  "keywords": [
+    "ai-agents",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "opencode",
+    "antigravity",
+    "llm-council",
+    "tech-design",
+    "rfc",
+    "spec-driven-development",
+    "design-review"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/cpan42/spec-council.git"
@@ -14,6 +32,8 @@
   "files": [
     "dist",
     "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
     "docs"
   ],
   "scripts": {
@@ -23,6 +43,7 @@
     "build": "pnpm run build:server && pnpm run build:web",
     "build:server": "tsc -p tsconfig.server.json && chmod +x dist/cli.js",
     "build:web": "vite build",
+    "prepublishOnly": "pnpm run typecheck && pnpm test && pnpm run build",
     "start": "node dist/cli.js",
     "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run"

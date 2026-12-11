@@ -2,9 +2,8 @@
 
 > **Language**: **English** | [简体中文](./PRD.zh-CN.md)
 >
-> **Version**: v0.1 (Draft)  
-> **Status**: Proposal / Ready for Architecture Design  
-> **Source**: Expanded from [requirment.txt](../requirment.txt)
+> **Version**: v0.1  
+> **Status**: Implemented MVP (v0.1) & v0.2 Roadmap
 
 ---
 

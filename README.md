@@ -1,37 +1,72 @@
 # Spec Council
 
-> Local-first multi-coding-agent deliberation & **Design Diff** platform for complex Tech Design & Specs — **zero extra API keys required**.  
-> 面向复杂 Tech Design 的本地多 Coding Agent 并行评审与方案异同（Design Diff）平台 — **直接复用本地 CLI 订阅，无需额外配置 API Key**。
+> **English** | [简体中文](./README.zh-CN.md)
+
+**Run Claude Code, Codex, OpenCode & Antigravity (`agy`) side-by-side in read-only mode over your real repository to produce blind-reviewed Tech Design Diffs — zero extra API keys required.**
 
 ---
 
 ## Why Spec Council?
 
-In the AI coding era, writing code is cheap — **catching architectural blind spots, hidden couplings, and concurrency/migration risks before writing code** is where leverage lives.
+In the AI coding era, writing code is cheap — **catching architectural blind spots, hidden couplings, and concurrency/migration risks before writing code** is where engineering leverage lives.
 
-Generic multi-LLM chat wrappers (`karpathy/llm-council`, OpenRouter chat, etc.) only send stateless text prompts to cloud APIs and cannot inspect your real repository. Meanwhile, MCP/CLI bridges squeeze everything into one terminal stream where a single agent paraphrases others.
+Before starting a complex Tech Design, RFC, or risky refactor, many senior engineers manually open 4–6 terminals (`claude`, `codex`, `agy`, and multiple `opencode` sessions running DeepSeek / GLM / Kimi / MiniMax), paste the same prompt into every window, repeat follow-ups, and manually diff thousands of words of Markdown.
 
-**Spec Council** fills the gap:
-- **Zero Extra API Keys**: Reuses your already-authenticated local CLI Coding Agents (`claude`, `codex`, `opencode`, `agy`).
-- **Multi-Instance `Agent × Model` Roster**: Combine multiple CLIs — and add the **same agent multiple times with different models** (e.g., multiple `opencode` instances running DeepSeek, Kimi, GLM, MiniMax alongside Claude Code, Codex, and Agy).
-- **Strict Read-Only Isolation**: Every CLI runs in native read-only / plan mode (`dontAsk` allow/deny list, `-s read-only`, `--agent plan`, `--mode plan --sandbox`) plus a `git status` / `git diff` cleanliness guard before and after every round.
-- **Broadcast & Targeted Multi-Round Follow-ups**: Send follow-ups to all members or a single member while preserving each CLI's native session resume (`--resume`, `exec resume`, `-s`, `-r`).
-- **Single or Multi-Leader Blind Review & Design Diff**: Anonymize proposals (`Proposal A / B / C` in shuffled order) and have one or more Leader LLMs extract **Consensus, Key Divergences / Comparison Table, Unique Risks Caught, and a Synthesized Recommended Design** — then keep iterating with your chosen Leader until ready.
-- **Clean Exit Boundary**: Export the finalized `design.md` (with optional ADR Decision Record & raw transcript) straight to your workspace. Spec Council intentionally stops at Tech Design sign-off and never edits repo code.
+**Spec Council** replaces terminal sprawl with a focused, local-first web workbench (`http://localhost:3000`) that **stops cleanly at Tech Design sign-off** — never modifying your code or creating Git merge conflicts.
+
+```mermaid
+flowchart LR
+    A["1. Select Local Repo<br/>& Agent × Model Roster"] --> B["2. Parallel Read-Only<br/>Codebase Exploration"]
+    B --> C["3. Broadcast or Targeted<br/>Multi-Round Follow-ups"]
+    C --> D["4. Single or Multi-Leader<br/>Blind Design Diff"]
+    D --> E["5. Refine & Export<br/>design.md + proposals/"]
+```
+
+---
+
+## Core Features
+
+- **Zero Extra API Keys**: Reuses your already-authenticated local CLI subscriptions (`claude`, `codex`, `opencode`, `agy`).
+- **Multi-Instance `Agent × Model` Matrix**: Mix multiple CLIs — and spawn **multiple instances of the same CLI with different models** in one council (e.g., 3× `opencode` running DeepSeek, GLM, and Kimi alongside Claude Code, Codex, and Agy). Dynamic model discovery works out of the box for `opencode` (`opencode models`) and `agy` (`agy models`).
+- **Native Read-Only Safety + Git Cleanliness Guard**: Every member and Leader runs with strict read-only flags, external MCP isolation by default, and pre/post `git status` + `git diff HEAD` verification.
+- **Broadcast & Targeted Multi-Round Follow-ups**: Preserve each CLI's native session context (`--resume`, `exec resume`, `-s`, `-r`) to broadcast new constraints to everyone or drill down with a single member.
+- **Single or Multi-Leader Blind Review & Design Diff**:
+  - Shuffles and anonymizes proposals (`Proposal A / B / C`) to eliminate provider/self-preference bias.
+  - Multiple Leaders share the exact same blind mapping so you can compare top judges side-by-side.
+  - Structured 6-section verdict: **Executive Verdict · Consensus · Design Diff Matrix & Unresolved Dissent · Unique Blind Spots & Kill Criteria · Synthesized Recommended Design · Human Decision Questions**.
+  - Degraded/partial response guard prevents failed or cancelled drafts from silently polluting consensus.
+- **Served-Model Verification**: Displays the actual model returned by the CLI runtime and warns if silent model fallback occurs.
+- **Clean Multi-File Export & Local Persistence**:
+  - Exports into a dedicated timestamped folder (`spec-council/YYYYMMDD-HHmmss/`) containing a clean `design.md` (with optional ADR Decision Record) plus one standalone Markdown file per member under `proposals/`.
+  - All sessions persist locally in `~/.spec-council/sessions/` with distinct bookmarkable URLs (`/sessions/<id>/rounds`, `/sessions/<id>/leader`).
+
+---
+
+## How It Compares
+
+| Tool / Category | Local CLI Subscriptions (Zero Extra API Keys) | Real Repo Exploration (Read-Only) | Local Web Workbench (Split / Follow-ups) | Same CLI × Multi-Model Matrix | Blind Multi-Leader Design Diff | Stops at Design (No Code Edits) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Spec Council** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [`karpathy/llm-council`](https://github.com/karpathy/llm-council) | ❌ (OpenRouter API) | ❌ (stateless text) | ✅ | N/A | ⚠️ (single Chairman) | ✅ |
+| [`hex/claude-council`](https://github.com/hex/claude-council) | ✅ | ⚠️ (isolated empty `$TMPDIR` + injected context) | ❌ (Claude plugin) | ⚠️ | ❌ (single synthesis) | ✅ |
+| Terminal Skill / MCP councils (`0xNyk`, `pal-mcp-server`, etc.) | ⚠️ | ✅ | ❌ (single terminal stream) | ⚠️ | ❌ | ✅ |
+| Coding execution workbenches (`vibe-kanban`, `claude-squad`, `LoopTroop`) | ✅ | ❌ (edits code in worktrees) | ✅ | ⚠️ | ❌ | ❌ (downstream coding) |
+
+> Spec Council is **upstream and complementary** to parallel coding workbenches like `vibe-kanban`: lock in a battle-tested `design.md` with Spec Council first, then hand it to your execution agent.
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
-- **Node.js** `>= 20` and **pnpm**
+- **Node.js** `>= 20`
 - At least one locally installed & logged-in CLI Coding Agent:
   - [`claude`](https://docs.anthropic.com/en/docs/claude-code) (Claude Code)
   - [`codex`](https://github.com/openai/codex) (OpenAI Codex CLI)
-  - [`opencode`](https://opencode.ai/) (OpenCode — dynamic model discovery via `opencode models`)
-  - [`agy`](https://antigravity.google/) (Antigravity CLI — dynamic model discovery via `agy models`)
+  - [`opencode`](https://opencode.ai/) (OpenCode — dynamic models via `opencode models`)
+  - [`agy`](https://antigravity.google/) (Google Antigravity CLI — dynamic models via `agy models`)
 
-### Install & Run
+### Option 1: Run from Source (Recommended right now)
 
 ```bash
 git clone https://github.com/cpan42/spec-council.git
@@ -43,14 +78,22 @@ pnpm run build
 node dist/cli.js /path/to/your/repo
 ```
 
-### Development Mode
+### Option 2: Run via `npx` *(once published to npm)*
 
 ```bash
-# Starts backend (port 3001) + Vite frontend (port 5173) with hot reload
-pnpm run dev
+npx spec-council /path/to/your/repo
 ```
 
-### CLI Options
+### Development Mode (Hot Reload)
+
+```bash
+pnpm run dev
+# Backend API on http://localhost:3001 · Vite Web UI on http://localhost:5173
+```
+
+---
+
+## CLI Options & Environment Variables
 
 ```text
 spec-council [workspace-dir] [options]
@@ -62,30 +105,47 @@ Options:
   -h, --help             Show help
 ```
 
+| Environment Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `3000` | Default HTTP server port |
+| `SPEC_COUNCIL_HOME` | `~/.spec-council` | Directory where atomic JSON session files are persisted |
+| `SPEC_COUNCIL_ALLOW_MCP` | `0` | External MCP servers are disabled by default for Claude/Codex for faster, cleaner read-only runs; set to `1` to allow them |
+
 ---
 
-## Supported Local CLI Adapters & Read-Only Guarantees
+## Supported CLI Adapters & Read-Only Guarantees
 
 | Agent | Native Read-Only Enforcement | Model Discovery | Multi-Turn Resume |
 | :--- | :--- | :--- | :--- |
-| **Claude Code** (`claude`) | `--permission-mode dontAsk` + read-only allowlist + deny `Edit/Write/MultiEdit/NotebookEdit` | Presets (`default`, `opus`, `sonnet`, `haiku`) + custom | `--resume <session_id>` |
-| **Codex CLI** (`codex`) | `-s read-only` OS sandbox + `approval_policy="never"` | Reads `~/.codex/config.toml` + presets + custom | `codex exec resume <thread_id>` |
+| **Claude Code** (`claude`) | `--permission-mode dontAsk --strict-mcp-config` + read-only allowlist (`Read`, `Grep`, `Glob`, `LS`, `WebSearch`, `WebFetch`, read-only `git`) + explicit deny (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) | Presets (`default`, `opus`, `sonnet`, `haiku`) + custom | `--resume <session_id>` |
+| **Codex CLI** (`codex`) | `-s read-only` OS sandbox + `approval_policy="never"` + `mcp_servers={}` | Reads `~/.codex/config.toml` + presets + custom | `codex exec resume <thread_id>` |
 | **OpenCode** (`opencode`) | `--agent plan` (built-in ruleset denies `edit:*`) | Dynamic via `opencode models` | `-s <session_id>` |
-| **Antigravity** (`agy`) | `--mode plan --sandbox` (blocks workspace writes & shell commands) | Dynamic via `agy models` | `-r <conversation_id>` |
+| **Antigravity** (`agy`) | `--mode plan --sandbox --input-format stream-json` (stdin NDJSON; blocks workspace writes & shell commands) | Dynamic via `agy models` | `-r <conversation_id>` |
 
-In addition, every round runs `git status` + `git diff HEAD` snapshots before and after execution and flags any unexpected working-tree mutation directly in the UI.
-
----
-
-## Documentation
-
-- **Product Requirements Document (English)**: [docs/PRD.md](./docs/PRD.md)
-- **产品需求文档（简体中文）**: [docs/PRD.zh-CN.md](./docs/PRD.zh-CN.md)
-- **v0.1 MVP Technical Design**: [docs/MVP_DESIGN.md](./docs/MVP_DESIGN.md)
+In addition, **both** member rounds and Leader turns run `git status --porcelain` + `git diff HEAD` snapshots before and after execution, surfacing a live `Workspace untouched` / `Changed` guard badge directly in the UI.
 
 ---
 
-## Verification & Testing
+## Export Bundle Structure
+
+Clicking **Export design.md** writes a clean, self-contained folder (default: `spec-council/YYYYMMDD-HHmmss/`):
+
+```text
+spec-council/20261211-180321/
+├── design.md                                   # Finalized Leader synthesis + optional ADR + links to raw proposals
+└── proposals/                                  # Standalone Markdown file per participating member
+    ├── proposal-a-codex-default.md
+    ├── proposal-b-opencode-zhipuai-glm-5-3.md
+    ├── proposal-c-agy-gemini-4-neon-xhigh.md
+    └── proposal-d-claude-default.md
+```
+
+---
+
+## Documentation & Development
+
+- **Product Requirements Document**: [docs/PRD.md](./docs/PRD.md) · [简体中文](./docs/PRD.zh-CN.md)
+- **v0.1 MVP Architecture**: [docs/MVP_DESIGN.md](./docs/MVP_DESIGN.md)
 
 ```bash
 pnpm run typecheck
@@ -95,4 +155,4 @@ pnpm run build
 
 ## License
 
-MIT
+[MIT](./LICENSE)
