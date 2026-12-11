@@ -61,6 +61,7 @@ export function AgentBadge({ agentId }: { agentId: AgentId }) {
     opencode: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
     agy: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
     cursor: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    pi: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
   };
   const labels: Record<AgentId, string> = {
     claude: 'Claude Code',
@@ -68,6 +69,7 @@ export function AgentBadge({ agentId }: { agentId: AgentId }) {
     opencode: 'OpenCode',
     agy: 'Agy',
     cursor: 'Cursor',
+    pi: 'Pi',
   };
   return (
     <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${styles[agentId]}`}>

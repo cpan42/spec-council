@@ -8,7 +8,7 @@ This document records the core engineering, safety, and isolation decisions behi
 
 1. **Zero Cloud Relay & Zero Credential Scraping**:
    - Spec Council runs strictly on `127.0.0.1` (localhost). It never phones home, never relays prompts through a third-party server, and never reads or proxies OAuth tokens from your local CLI config files.
-   - Instead, it spawns the **official, unmodified CLI binaries** already installed on your machine (`claude`, `codex`, `opencode`, `agy`, `cursor-agent`) directly via `child_process.spawn` with explicit argument arrays (**never** `shell: true` or shell string interpolation).
+   - Instead, it spawns the **official, unmodified CLI binaries** already installed on your machine (`claude`, `codex`, `opencode`, `agy`, `cursor-agent`, `pi`) directly via `child_process.spawn` with explicit argument arrays (**never** `shell: true` or shell string interpolation).
 2. **Clean Exit Boundary**:
    - Spec Council stops cleanly at design / research synthesis (`design.md` + `proposals/*.md`). It is intentionally **not** a code-editing or PR-merging orchestrator.
 3. **Local-First Ownership**:
@@ -29,6 +29,7 @@ Every Council Member round **and** every Leader Judge turn passes through three 
 | **OpenCode** | `opencode` | `run --format json` (`stdin`) | `--agent plan` (built-in permission ruleset denies `edit:*`) | Inherits plan ruleset |
 | **Antigravity** | `agy` | `--input-format stream-json --output-format stream-json` (NDJSON over `stdin`) | `--mode plan --sandbox --disable-slash-commands` (blocks workspace writes & shell commands) | Sandboxed |
 | **Cursor** | `cursor-agent` | `-p --output-format stream-json --stream-partial-output` (`stdin`) | `--mode ask --sandbox enabled --trust` (strict read-only exploration; verified to block file writes and avoid `CreatePlan` side effects) | Not auto-approved (`--approve-mcps` is intentionally omitted) |
+| **Pi** | `pi` | `-p --mode json` (`stdin`) | `--tools read,grep,find,ls` (strict allowlist; `write`, `edit`, and `bash` disabled) | Isolated via `--no-mcp` (opt-in via `SPEC_COUNCIL_ALLOW_MCP=1`) |
 
 **Why every adapter pipes prompts over `stdin`**:
 Leader Judge prompts combine full multi-round proposals from 3–6+ agents and easily exceed tens or hundreds of kilobytes. Passing prompts as CLI arguments hits OS `ARG_MAX` / `E2BIG` failures. All five adapters therefore stream prompts over `stdin` (including NDJSON `stdin` for `agy`).
@@ -77,7 +78,7 @@ Each CLI emits its own proprietary NDJSON schema. Each thin adapter normalizes i
    - Captures the actual runtime model reported by the CLI (resolving `default`/`auto` aliases and catching silent server-side model fallbacks).
    - `isServedModelMismatch()` normalizes punctuation, provider prefixes, and display names (e.g., `gemini-3.5-flash` ↔ `Gemini 3.5 Flash`) so real fallbacks trigger an amber warning without false positives.
 4. **Dynamic Model Discovery & Caching**:
-   - `opencode`, `agy`, and `cursor-agent` dynamically discover live model catalogs (stripping ANSI codes, spinner frames, and zero-width characters).
+   - `opencode`, `agy`, `cursor-agent`, and `pi` dynamically discover live model catalogs (stripping ANSI codes, spinner frames, and zero-width characters).
    - `AdapterRegistry.detectAll()` caches detection results for 10 minutes with in-flight promise deduplication (and a manual `↻` refresh button in the UI).
 
 ---

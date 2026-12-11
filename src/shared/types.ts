@@ -1,4 +1,4 @@
-export type AgentId = 'claude' | 'codex' | 'opencode' | 'agy' | 'cursor';
+export type AgentId = 'claude' | 'codex' | 'opencode' | 'agy' | 'cursor' | 'pi';
 
 export interface AgentModelOption {
   id: string;

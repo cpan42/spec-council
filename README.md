@@ -3,7 +3,7 @@
   <h1>Spec Council</h1>
   <p><strong>Local-First Multi-Agent Deliberation &amp; Blind Design Diff Workbench</strong></p>
   <p>
-    Run <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>OpenCode</strong>, <strong>Antigravity (<code>agy</code>)</strong> &amp; <strong>Cursor (<code>cursor-agent</code>)</strong> side-by-side in native read-only mode — zero extra API keys required.
+    Run <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>OpenCode</strong>, <strong>Antigravity (<code>agy</code>)</strong>, <strong>Cursor (<code>cursor-agent</code>)</strong> &amp; <strong>Pi (<code>pi</code>)</strong> side-by-side in native read-only mode — zero extra API keys required.
   </p>
 
   <p>
@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Node-%3E%3D20-059669?style=flat-square&logo=node.js&logoColor=white" alt="Node >= 20" />
     <img src="https://img.shields.io/badge/API%20Keys-Zero%20Extra-0284c7?style=flat-square" alt="Zero Extra API Keys" />
     <img src="https://img.shields.io/badge/Isolation-Read--Only%20%2B%20Git%20Guard-10b981?style=flat-square" alt="Read-Only + Git Guard" />
-    <img src="https://img.shields.io/badge/CLIs-Claude%20%C2%B7%20Codex%20%C2%B7%20OpenCode%20%C2%B7%20Agy%20%C2%B7%20Cursor-6366f1?style=flat-square" alt="5 Supported CLIs" />
+    <img src="https://img.shields.io/badge/CLIs-Claude%20%C2%B7%20Codex%20%C2%B7%20OpenCode%20%C2%B7%20Agy%20%C2%B7%20Cursor%20%C2%B7%20Pi-6366f1?style=flat-square" alt="6 Supported CLIs" />
   </p>
 
   <p>
@@ -68,6 +68,7 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
    - `opencode run --format json` (prompt piped over `stdin`)
    - `agy --input-format stream-json --output-format stream-json` (NDJSON prompt over `stdin`, avoiding OS `ARG_MAX` limits)
    - `cursor-agent -p --mode ask --output-format stream-json --stream-partial-output` (prompt piped over `stdin`)
+   - `pi -p --mode json --tools read,grep,find,ls --no-mcp` (prompt piped over `stdin`)
 2. **Normalized Event Stream & Clean Outputs**: Each thin adapter parses its CLI's native NDJSON stream into unified events (`tool_use`, `thinking`, `text_delta`, `servedModel`, `sessionId`), demotes pre-tool narration (e.g. *"Let me read file X..."*) into the collapsible activity log so the final Markdown stays clean, and fans updates out to the browser via **SSE**.
 3. **Native Multi-Turn Session Resume**: After Round 1, Spec Council binds each CLI's native session/thread/conversation ID (`--resume`, `exec resume`, `-s`, `-r`) so broadcast follow-ups, targeted follow-ups, and Leader refinements keep full codebase context without re-explaining everything.
 4. **Defense-in-Depth Read-Only Safety**: Every CLI runs with its native read-only / plan flags plus external MCP disabled by default (`--strict-mcp-config`, `mcp_servers={}`), backed by pre/post `git status` + `git diff HEAD` snapshots on both member rounds and Leader turns. All subprocesses are owned by the local backend (surviving browser refreshes) and saved as atomic JSON files in `~/.spec-council/sessions/`.
@@ -76,8 +77,8 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
 
 ## Core Features
 
-- **Zero Extra API Keys**: Reuses your already-authenticated local CLI subscriptions (`claude`, `codex`, `opencode`, `agy`, `cursor-agent`).
-- **Multi-Instance `Agent × Model` Matrix**: Mix multiple CLIs — and spawn **multiple instances of the same CLI with different models** in one council (e.g., 3× `opencode` running DeepSeek, GLM, and Kimi, or multiple `cursor-agent` instances across Claude / GPT / Gemini / Grok). Dynamic model discovery works out of the box for `opencode`, `agy`, and `cursor-agent`.
+- **Zero Extra API Keys**: Reuses your already-authenticated local CLI subscriptions (`claude`, `codex`, `opencode`, `agy`, `cursor-agent`, `pi`).
+- **Multi-Instance `Agent × Model` Matrix**: Mix multiple CLIs — and spawn **multiple instances of the same CLI with different models** in one council (e.g., 3× `opencode` running DeepSeek, GLM, and Kimi, or multiple `cursor-agent` / `pi` instances across Claude / GPT / Gemini / Grok / DeepSeek). Dynamic model discovery works out of the box for `opencode`, `agy`, `cursor-agent`, and `pi`.
 - **Native Read-Only Safety + Git Cleanliness Guard**: Every member and Leader runs with strict read-only flags, external MCP isolation by default, and pre/post `git status` + `git diff HEAD` verification.
 - **Broadcast & Targeted Multi-Round Follow-ups**: Preserve each CLI's native session context (`--resume`, `exec resume`, `-s`, `-r`) to broadcast new constraints to everyone or drill down with a single member.
 - **Single or Multi-Leader Blind Review & Design Diff**:
@@ -117,6 +118,7 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
   - [`opencode`](https://opencode.ai/) (OpenCode — dynamic models via `opencode models`)
   - [`agy`](https://antigravity.google/) (Google Antigravity CLI — dynamic models via `agy models`)
   - [`cursor-agent`](https://cursor.com/cli) (Cursor CLI — dynamic models via `cursor-agent models`)
+  - [`pi`](https://pi.dev/) (Pi Coding Agent — dynamic models via `pi --list-models`)
 
 ### Option 1: Run from Source (Recommended right now)
 
@@ -174,6 +176,7 @@ Options:
 | **OpenCode** (`opencode`) | `--agent plan` (built-in ruleset denies `edit:*`) | Dynamic via `opencode models` | `-s <session_id>` |
 | **Antigravity** (`agy`) | `--mode plan --sandbox --input-format stream-json` (stdin NDJSON; blocks workspace writes & shell commands) | Dynamic via `agy models` | `-r <conversation_id>` |
 | **Cursor** (`cursor-agent`) | `--mode ask --sandbox enabled` (strict read-only exploration, blocks file writes & external MCP auto-approval) | Dynamic via `cursor-agent models` | `--resume <session_id>` |
+| **Pi** (`pi`) | `--tools read,grep,find,ls --no-mcp` (strict read-only tool allowlist; `write`/`edit`/`bash` disabled) | Dynamic via `pi --list-models` | `--session <session_id>` |
 
 In addition, **both** member rounds and Leader turns run `git status --porcelain` + `git diff HEAD` snapshots before and after execution, surfacing a live `Workspace untouched` / `Changed` guard badge directly in the UI.
 

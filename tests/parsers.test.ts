@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgyAdapter, AgyStreamParser, parseAgyModels } from '../src/server/adapters/agy.js';
 import { CursorAdapter, CursorStreamParser, parseCursorModels } from '../src/server/adapters/cursor.js';
+import { PiAdapter, PiStreamParser, parsePiModels } from '../src/server/adapters/pi.js';
 import { ClaudeAdapter, ClaudeStreamParser } from '../src/server/adapters/claude.js';
 import { CodexAdapter, CodexStreamParser } from '../src/server/adapters/codex.js';
 import { OpenCodeAdapter, OpenCodeStreamParser, parseOpenCodeModels } from '../src/server/adapters/opencode.js';
@@ -395,5 +396,123 @@ describe('CLI JSONL stream parsers', () => {
     expect(activities.some((a) => a.startsWith('thinking:Reading package.json'))).toBe(true);
     expect(activities.some((a) => a.includes('/repo/package.json'))).toBe(true);
     expect(activities.some((a) => a.includes('Let me inspect package.json first.'))).toBe(true);
+  });
+
+  it('parsePiModels parses tabular provider/model list', () => {
+    const models = parsePiModels(
+      'provider   model                      context  max-out  thinking  images\n' +
+        'anthropic  claude-opus-5-5            1M       128K     yes       yes\n' +
+        'deepseek   deepseek-flash             1M       384K     yes       yes\n',
+    );
+    expect(models).toEqual([
+      { id: 'anthropic/claude-opus-5-5', label: 'anthropic/claude-opus-5-5', provider: 'anthropic' },
+      { id: 'deepseek/deepseek-flash', label: 'deepseek/deepseek-flash', provider: 'deepseek' },
+    ]);
+  });
+
+  it('PiAdapter builds strict read-only tool allowlist args with --no-mcp and --session resume', () => {
+    const adapter = new PiAdapter();
+    const args1 = adapter.buildArgs({
+      workspacePath: '/repo',
+      prompt: 'design auth',
+      model: 'deepseek/deepseek-flash',
+      systemPreamble: 'READ ONLY',
+    });
+    expect(args1).toEqual([
+      '-p',
+      '--mode',
+      'json',
+      '--tools',
+      'read,grep,find,ls',
+      '--no-mcp',
+      '--append-system-prompt',
+      'READ ONLY',
+      '--model',
+      'deepseek/deepseek-flash',
+    ]);
+
+    const args2 = adapter.buildArgs({
+      workspacePath: '/repo',
+      prompt: 'follow up',
+      model: 'default',
+      resumeSessionId: 'pi-sess-42',
+    });
+    expect(args2).not.toContain('--model');
+    expect(args2).not.toContain('--append-system-prompt');
+    expect(args2).toContain('--session');
+    expect(args2).toContain('pi-sess-42');
+  });
+
+  it('PiStreamParser extracts session, servedModel, tool execution, thinking, and strips pre-tool narration', () => {
+    const deltas: string[] = [];
+    const replaces: string[] = [];
+    const activities: string[] = [];
+    let sid = '';
+    let served = '';
+    const parser = new PiStreamParser({
+      onSessionId: (s) => (sid = s),
+      onServedModel: (m) => (served = m),
+      onTextDelta: (d) => deltas.push(d),
+      onTextReplace: (t) => replaces.push(t),
+      onActivity: (a) => activities.push(`${a.kind}:${a.summary}`),
+    });
+
+    parser.handle(JSON.stringify({ type: 'session', version: 3, id: 'pi-sess-99', cwd: '/repo' }));
+    parser.handle(
+      JSON.stringify({
+        type: 'message_start',
+        message: { role: 'assistant', provider: 'deepseek', model: 'deepseek-flash' },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', delta: 'Checking package.json...' },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'tool_execution_start',
+        toolName: 'read',
+        args: { path: '/repo/package.json' },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'thinking_delta', delta: 'Inspecting fields' },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'thinking_end' },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', delta: 'Package is spec-council.' },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'turn_end',
+        message: {
+          role: 'assistant',
+          stopReason: 'stop',
+          content: [{ type: 'text', text: 'Package is spec-council.' }],
+        },
+      }),
+    );
+
+    expect(sid).toBe('pi-sess-99');
+    expect(served).toBe('deepseek/deepseek-flash');
+    expect(parser.content).toBe('Package is spec-council.');
+    expect(replaces).toEqual(['']);
+    expect(deltas).toEqual(['Checking package.json...', 'Package is spec-council.']);
+    expect(activities.some((a) => a.includes('/repo/package.json'))).toBe(true);
+    expect(activities.some((a) => a.includes('Checking package.json...'))).toBe(true);
+    expect(activities.some((a) => a.startsWith('thinking:Inspecting fields'))).toBe(true);
   });
 });

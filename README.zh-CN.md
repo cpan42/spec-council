@@ -3,7 +3,7 @@
   <h1>Spec Council</h1>
   <p><strong>本地优先的多 Agent 并行会诊与匿名 Design Diff 工作台</strong></p>
   <p>
-    零额外 API Key，直接复用本机已登录的 <strong>Claude Code</strong>、<strong>Codex</strong>、<strong>OpenCode</strong>、<strong>Antigravity (<code>agy</code>)</strong> 与 <strong>Cursor (<code>cursor-agent</code>)</strong>，在真实代码库或独立研究模式中并行评审与交叉盲审。
+    零额外 API Key，直接复用本机已登录的 <strong>Claude Code</strong>、<strong>Codex</strong>、<strong>OpenCode</strong>、<strong>Antigravity (<code>agy</code>)</strong>、<strong>Cursor (<code>cursor-agent</code>)</strong> 与 <strong>Pi (<code>pi</code>)</strong>，在真实代码库或独立研究模式中并行评审与交叉盲审。
   </p>
 
   <p>
@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Node-%3E%3D20-059669?style=flat-square&logo=node.js&logoColor=white" alt="Node >= 20" />
     <img src="https://img.shields.io/badge/API%20Key-%E9%9B%B6%E9%A2%9D%E5%A4%96%E9%85%8D%E7%BD%AE-0284c7?style=flat-square" alt="零额外 API Key" />
     <img src="https://img.shields.io/badge/%E5%AE%89%E5%85%A8%E9%9A%94%E7%A6%BB-%E5%8E%9F%E7%94%9F%E5%8F%AA%E8%AF%BB%20%2B%20Git%20Guard-10b981?style=flat-square" alt="原生只读 + Git Guard" />
-    <img src="https://img.shields.io/badge/%E6%94%AF%E6%8C%81%20CLI-Claude%20%C2%B7%20Codex%20%C2%B7%20OpenCode%20%C2%B7%20Agy%20%C2%B7%20Cursor-6366f1?style=flat-square" alt="支持 5 款 CLI" />
+    <img src="https://img.shields.io/badge/%E6%94%AF%E6%8C%81%20CLI-Claude%20%C2%B7%20Codex%20%C2%B7%20OpenCode%20%C2%B7%20Agy%20%C2%B7%20Cursor%20%C2%B7%20Pi-6366f1?style=flat-square" alt="支持 6 款 CLI" />
   </p>
 
   <p>
@@ -68,6 +68,7 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
    - `opencode run --format json`（Prompt 走 `stdin`）
    - `agy --input-format stream-json --output-format stream-json`（NDJSON 走 `stdin`，彻底规避系统 `ARG_MAX` 参数长度限制）
    - `cursor-agent -p --mode ask --output-format stream-json --stream-partial-output`（Prompt 走 `stdin`）
+   - `pi -p --mode json --tools read,grep,find,ls --no-mcp`（Prompt 走 `stdin`）
 2. **统一事件流与纯净正文提取**：每个薄 Adapter 把各家异构的 NDJSON 流实时归一化为标准事件（工具调用日志、思考过程、文本增量、实际服务模型 `servedModel`、原生会话 ID），自动将调工具前的过程播报归入折叠的活动日志，保持最终正文和导出的 `design.md` 干净整洁，并通过 **SSE** 实时推送到前端。
 3. **原生多轮 Session Resume**：首轮结束后自动捕获各 CLI 返回的原生 `session_id` / `thread_id` / `conversation_id`，后续广播追问、单成员定向追问以及与 Leader 的 Refine 对话都会复用原生续接参数（`--resume`、`exec resume`、`-s`、`-r`），完整保留代码库探索上下文。
 4. **纵深只读安全与进程托管**：所有 CLI 均启用原生只读 / Plan 参数并默认屏蔽外部 MCP Server（`--strict-mcp-config`、`mcp_servers={}`）以提速并减少副作用；成员轮次与 Leader 轮次执行前后均做 `git status` + `git diff HEAD` 快照比对。子进程生命周期由本地后端统一托管（刷新浏览器不中断），会话以原子 JSON 持久化在 `~/.spec-council/sessions/`。
@@ -76,8 +77,8 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
 
 ## 核心特性
 
-- **零额外 API Key**：直接调用本地已授权的 CLI 订阅（`claude`、`codex`、`opencode`、`agy`、`cursor-agent`），无需再配一套 OpenRouter 或厂商 Key。
-- **同 Agent 多开不同 Model（`Agent × Model` 矩阵）**：支持自由混搭多款 CLI，也支持在同一评议会中多次添加同一个 CLI 搭配不同模型（例如多开 `opencode` 横评 DeepSeek、GLM、Kimi，或多开 `cursor-agent` 同时跑 Claude / GPT / Gemini / Grok）。`opencode`、`agy` 和 `cursor-agent` 均支持动态拉取全部可用模型列表。
+- **零额外 API Key**：直接调用本地已授权的 CLI 订阅（`claude`、`codex`、`opencode`、`agy`、`cursor-agent`、`pi`），无需再配一套 OpenRouter 或厂商 Key。
+- **同 Agent 多开不同 Model（`Agent × Model` 矩阵）**：支持自由混搭多款 CLI，也支持在同一评议会中多次添加同一个 CLI 搭配不同模型（例如多开 `opencode` 横评 DeepSeek、GLM、Kimi，或多开 `cursor-agent` / `pi` 同时跑 Claude / GPT / Gemini / Grok / DeepSeek）。`opencode`、`agy`、`cursor-agent` 和 `pi` 均支持动态拉取全部可用模型列表。
 - **原生只读隔离 + 全链路 Git 洁净度守卫**：所有参会成员和 Leader 均强制运行在只读/Plan 模式，默认隔离外部 MCP Server，并在每轮成员与 Leader 执行前后自动比对 `git status` / `git diff HEAD`。
 - **广播 & 定向多轮追问**：复用各 CLI 原生 Session Resume（`--resume`、`exec resume`、`-s`、`-r`），支持群发新约束或只点名某一位成员深挖细节。
 - **单 / 多 Leader 匿名盲审与结构化 Design Diff**：
@@ -117,6 +118,7 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
   - [`opencode`](https://opencode.ai/)（OpenCode，通过 `opencode models` 动态拉取模型）
   - [`agy`](https://antigravity.google/)（Google Antigravity CLI，通过 `agy models` 动态拉取模型）
   - [`cursor-agent`](https://cursor.com/cli)（Cursor CLI，通过 `cursor-agent models` 动态拉取模型）
+  - [`pi`](https://pi.dev/)（Pi Coding Agent，通过 `pi --list-models` 动态拉取模型）
 
 ### 方式一：源码运行
 
