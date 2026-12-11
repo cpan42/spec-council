@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -6,13 +6,16 @@ import {
   FolderGit2,
   FolderOpen,
   MessageSquare,
+  Moon,
   Plus,
   RefreshCw,
   Scale,
+  Sun,
   Trash2,
   Users,
 } from 'lucide-react';
 import type { AgentInfo, CouncilSession, RunStatus, SessionSummary } from '@shared/types';
+import type { ThemeMode } from '../hooks/useTheme';
 import {
   type AppRoute,
   buildLeaderNewPath,
@@ -27,6 +30,8 @@ interface SessionSidebarProps {
   route: AppRoute;
   agents: AgentInfo[];
   refreshingAgents: boolean;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onNavigate: (path: string) => void;
   onDeleteSession: (id: string) => void;
   onRefreshAgents: () => void;
@@ -69,18 +74,31 @@ export function SessionSidebar({
   route,
   agents,
   refreshingAgents,
+  theme,
+  onToggleTheme,
   onNavigate,
   onDeleteSession,
   onRefreshAgents,
 }: SessionSidebarProps) {
+  const [collapsedSessions, setCollapsedSessions] = useState<Record<string, boolean>>({});
   const [membersOpen, setMembersOpen] = useState(true);
   const [leadersOpen, setLeadersOpen] = useState(true);
 
   const activeSessionId = route.page === 'session' ? route.sessionId : null;
 
+  // Automatically expand a session when navigating into a different one
+  useEffect(() => {
+    if (!activeSessionId) return;
+    setCollapsedSessions((prev) => (prev[activeSessionId] ? { ...prev, [activeSessionId]: false } : prev));
+  }, [activeSessionId]);
+
+  const toggleSessionCollapse = (id: string) => {
+    setCollapsedSessions((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   return (
     <aside className="flex h-full w-80 shrink-0 flex-col border-r border-zinc-800/90 bg-zinc-950">
-      {/* Brand header */}
+      {/* Brand header + Theme switcher */}
       <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-3">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40">
@@ -91,6 +109,15 @@ export function SessionSidebar({
             <p className="text-[10px] text-zinc-500">Read-Only Multi-Agent Design</p>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
+          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        >
+          {theme === 'dark' ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-indigo-400" />}
+          <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+        </button>
       </div>
 
       {/* New Council CTA */}
@@ -116,32 +143,59 @@ export function SessionSidebar({
           <div className="space-y-1.5">
             {sessions.map((s) => {
               const isActive = s.id === activeSessionId;
+              const isExpanded = isActive && !collapsedSessions[s.id];
               const repoName = s.workspacePath.split('/').filter(Boolean).pop() ?? s.workspacePath;
-              const sessionDetail = isActive && activeSession?.id === s.id ? activeSession : null;
-              const defaultTarget = sessionDetail?.leaderReviews[0]
-                ? buildLeaderPath(s.id, sessionDetail.leaderReviews[0].id)
-                : sessionDetail?.members[0]
-                  ? buildMemberPath(s.id, sessionDetail.members[0].id)
-                  : buildOverviewPath(s.id);
+              const sessionDetail = isExpanded && activeSession?.id === s.id ? activeSession : null;
+              const defaultTarget =
+                isActive && activeSession?.leaderReviews[0]
+                  ? buildLeaderPath(s.id, activeSession.leaderReviews[0].id)
+                  : isActive && activeSession?.members[0]
+                    ? buildMemberPath(s.id, activeSession.members[0].id)
+                    : buildOverviewPath(s.id);
 
               return (
                 <div key={s.id} className="space-y-1">
                   <a
                     href={defaultTarget}
-                    onClick={(e) => handleSpaClick(e, defaultTarget, onNavigate)}
-                    className={`group relative block cursor-pointer rounded-lg border px-2.5 py-2 transition ${
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      if (isActive) {
+                        toggleSessionCollapse(s.id);
+                      } else {
+                        setCollapsedSessions((prev) => ({ ...prev, [s.id]: false }));
+                        onNavigate(defaultTarget);
+                      }
+                    }}
+                    className={`group relative block cursor-pointer rounded-lg border px-2.5 py-2 transition focus:outline-none focus-visible:ring-1 focus-visible:ring-indigo-500/60 ${
                       isActive
                         ? 'border-indigo-500/40 bg-indigo-500/10 text-zinc-100'
                         : 'border-transparent text-zinc-300 hover:border-zinc-800 hover:bg-zinc-900/70'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-1">
-                      <div className="flex min-w-0 items-start gap-1.5">
-                        {isActive ? (
-                          <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
-                        ) : (
-                          <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-600" />
-                        )}
+                      <div className="flex min-w-0 items-start gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (isActive) {
+                              toggleSessionCollapse(s.id);
+                            } else {
+                              setCollapsedSessions((prev) => ({ ...prev, [s.id]: false }));
+                              onNavigate(defaultTarget);
+                            }
+                          }}
+                          className="mt-0.5 rounded p-0.5 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-100"
+                          title={isExpanded ? 'Collapse session tree' : 'Expand session tree'}
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                          )}
+                        </button>
                         <p className="line-clamp-2 text-xs font-medium leading-snug">{s.title}</p>
                       </div>
                       <button

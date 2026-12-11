@@ -15,9 +15,11 @@ import {
   useRoute,
 } from './hooks/useRoute';
 import { useSessionStream } from './hooks/useSessionStream';
+import { useTheme } from './hooks/useTheme';
 
 export function App() {
   const { route, navigate } = useRoute();
+  const { theme, toggleTheme } = useTheme();
   const activeSessionId = route.page === 'session' ? route.sessionId : null;
 
   const [agents, setAgents] = useState<AgentInfo[]>([]);
@@ -186,6 +188,8 @@ export function App() {
         route={route}
         agents={agents}
         refreshingAgents={refreshingAgents}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigate={navigate}
         onDeleteSession={(id) => void handleDeleteSession(id)}
         onRefreshAgents={() => void loadAgents(true)}

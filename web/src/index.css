@@ -1,6 +1,40 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* Light Theme Token Palette — crisp Notion / Linear paper contrast */
+html[data-theme="light"] {
+  color-scheme: light;
+  --color-zinc-950: #ffffff;
+  --color-zinc-900: #f8fafc;
+  --color-zinc-800: #e2e8f0;
+  --color-zinc-700: #cbd5e1;
+  --color-zinc-600: #94a3b8;
+  --color-zinc-500: #64748b;
+  --color-zinc-400: #475569;
+  --color-zinc-300: #334155;
+  --color-zinc-200: #1e293b;
+  --color-zinc-100: #0f172a;
+
+  /* High-contrast semantic ink shades for light surfaces */
+  --color-indigo-100: #312e81;
+  --color-indigo-200: #3730a3;
+  --color-indigo-300: #4338ca;
+  --color-indigo-400: #4f46e5;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
+  --color-violet-300: #6d28d9;
+  --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 @layer base {
   html,
   body,
@@ -8,7 +42,7 @@
     height: 100%;
   }
 
-  /* Custom subtle dark scrollbars */
+  /* Custom subtle scrollbars */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -21,11 +55,11 @@
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(161, 161, 170, 0.5);
+    background: rgba(161, 161, 170, 0.55);
   }
 }
 
-/* Enhanced Markdown table & code readability inside dark prose */
+/* Enhanced Markdown table & code readability (dark default) */
 .prose table {
   width: 100%;
   border-collapse: collapse;
@@ -45,4 +79,41 @@
 .prose pre {
   background-color: #09090b;
   border: 1px solid rgba(63, 63, 70, 0.7);
+}
+
+/* Light theme Markdown prose overrides */
+html[data-theme="light"] .prose-invert {
+  --tw-prose-body: #1e293b;
+  --tw-prose-headings: #0f172a;
+  --tw-prose-lead: #475569;
+  --tw-prose-links: #4f46e5;
+  --tw-prose-bold: #0f172a;
+  --tw-prose-counters: #64748b;
+  --tw-prose-bullets: #94a3b8;
+  --tw-prose-hr: #e2e8f0;
+  --tw-prose-quotes: #334155;
+  --tw-prose-quote-borders: #cbd5e1;
+  --tw-prose-captions: #64748b;
+  --tw-prose-code: #3730a3;
+  --tw-prose-pre-code: #1e293b;
+  --tw-prose-pre-bg: #f8fafc;
+  --tw-prose-th-borders: #cbd5e1;
+  --tw-prose-td-borders: #e2e8f0;
+}
+html[data-theme="light"] .prose th {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+html[data-theme="light"] .prose td {
+  border-color: #e2e8f0;
+}
+html[data-theme="light"] .prose pre {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+html[data-theme="light"] .prose :not(pre) > code {
+  background-color: #eef2ff;
+  color: #3730a3;
 }
