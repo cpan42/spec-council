@@ -89,6 +89,7 @@ export const api = {
       leaders: Array<{ agentId: AgentId; model: string; label?: string }>;
       blindMode: boolean;
       judgePrompt: string;
+      includePartialResponses?: boolean;
       includedRoundIds?: string[];
       includedMemberIds?: string[];
     },

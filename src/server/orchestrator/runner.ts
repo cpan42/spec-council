@@ -29,6 +29,7 @@ export interface RunJudgeInput {
   leaders: Array<{ agentId: AgentId; model: string; label?: string }>;
   blindMode?: boolean;
   judgePrompt?: string;
+  includePartialResponses?: boolean;
   includedRoundIds?: string[];
   includedMemberIds?: string[];
 }
@@ -385,6 +386,7 @@ export class CouncilOrchestrator {
       includedMemberIds: input.includedMemberIds,
       blindMode,
       judgePrompt: judgePromptText,
+      includePartialResponses: Boolean(input.includePartialResponses),
     });
 
     const created: LeaderReview[] = [];
@@ -410,6 +412,7 @@ export class CouncilOrchestrator {
         leader: leaderMember,
         blindMode,
         proposalMapping: payload.proposalMapping,
+        participantManifest: payload.participantManifest,
         includedRoundIds,
         judgePrompt: judgePromptText,
         turns: [leaderTurn],
@@ -501,6 +504,17 @@ export class CouncilOrchestrator {
       startedAt: turn.startedAt,
     });
     this.scheduleSave(session);
+
+    const beforeSnap = await gitSnapshot(session.workspacePath);
+    if (beforeSnap.isGitRepo) {
+      turn.gitGuard = { isGitRepo: true, cleanBefore: beforeSnap.entries.length === 0 };
+      this.emit(session.id, {
+        type: 'leader_git_guard',
+        reviewId: review.id,
+        turnId: turn.id,
+        gitGuard: turn.gitGuard,
+      });
+    }
 
     try {
       const adapter = this.registry.get(review.leader.agentId);
@@ -596,6 +610,14 @@ export class CouncilOrchestrator {
         finishedAt: turn.finishedAt,
       });
     } finally {
+      const afterSnap = await gitSnapshot(session.workspacePath);
+      turn.gitGuard = compareSnapshots(beforeSnap, afterSnap);
+      this.emit(session.id, {
+        type: 'leader_git_guard',
+        reviewId: review.id,
+        turnId: turn.id,
+        gitGuard: turn.gitGuard,
+      });
       if (this.activeRuns.get(runKey) === ac) this.activeRuns.delete(runKey);
       this.scheduleSave(session, true);
     }

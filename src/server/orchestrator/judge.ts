@@ -1,7 +1,15 @@
-import type { CouncilMember, CouncilRound, CouncilSession } from '../../shared/types.js';
+import type {
+  CouncilMember,
+  CouncilRound,
+  CouncilSession,
+  LeaderParticipantManifestEntry,
+  RunStatus,
+} from '../../shared/types.js';
 
 export const DEFAULT_JUDGE_PROMPT = `You are acting as a Principal Software Architect judging competing Technical Design proposals for the same problem.
-Carefully analyze the original problem statement, any follow-up rounds, and EVERY proposal below. Then write a clear, concrete review in Markdown with these exact sections:
+Carefully analyze the original problem statement, any follow-up rounds, and EVERY proposal below. Ground your critique in verifiable evidence — cite exact \`path/to/file:line\` references whenever proposals make claims about the repository. If any proposal is marked \`[DEGRADED / PARTIAL]\`, do NOT treat its omissions as agreement or consensus.
+
+Write a clear, concrete review in Markdown with these exact sections:
 
 ## 1. Executive Verdict
 Which overall direction is strongest and why (2–4 concise sentences).
@@ -11,17 +19,23 @@ Where all or most proposals agree (foundational decisions you can lock in with h
 
 ## 3. Key Divergences & Design Diff
 First provide a **Markdown comparison table** contrasting the proposals across: Architecture / Approach, Data & State Model, Operational Complexity, Scalability & Failure Modes, and Key Trade-offs.
-Then briefly explain the 2–4 most consequential disagreements and what drives each choice.
+Then explain the 2–4 most consequential disagreements and what drives each choice. Preserve **Unresolved Dissent** where proposals genuinely conflict — do NOT manufacture polite compromise when trade-offs require a deliberate decision.
 
-## 4. Unique Blind Spots & Risks Caught
-Highlight critical edge cases, concurrency/consistency hazards, security pitfalls, or codebase constraints noticed by only one or a minority of proposals. Explicitly credit which Proposal caught each risk.
+## 4. Unique Blind Spots, Risks & Kill Criteria
+Highlight critical edge cases, concurrency/consistency hazards, security pitfalls, or codebase constraints noticed by only one or a minority of proposals (explicitly credit which Proposal caught each risk and cite \`file:line\` where applicable).
+Include concrete **Kill Criteria / Assumptions to Verify** that would invalidate the recommended design if false.
 
 ## 5. Synthesized Recommended Design
-Produce a cohesive, actionable Tech Design that combines the strongest elements across proposals. Explicitly state which ideas from which Proposal were adopted or rejected and why.`;
+Produce a cohesive, actionable Tech Design combining the strongest elements across proposals. Explicitly state which ideas from which Proposal were adopted or rejected and why.
+
+## 6. Human Decision Questions
+List 2–5 concrete trade-off questions that models cannot decide for the team (e.g., cost vs latency budget, timeline/migration scope, backward compatibility, operational ownership) so the engineer can answer them directly in the next refinement turn.`;
 
 export interface BuiltJudgePayload {
   /** Maps displayed label (e.g. "Proposal A" or member label) -> memberId */
   proposalMapping: Record<string, string>;
+  /** Completion/degradation manifest for every proposal included in the judge prompt */
+  participantManifest: LeaderParticipantManifestEntry[];
   /** Complete prompt sent to the Leader CLI */
   fullPrompt: string;
 }
@@ -59,24 +73,32 @@ export function buildJudgePrompt(
     includedMemberIds?: string[];
     blindMode: boolean;
     judgePrompt?: string;
+    includePartialResponses?: boolean;
     rng?: () => number;
   },
 ): BuiltJudgePayload {
+  const includePartial = Boolean(opts.includePartialResponses);
   const rounds = opts.includedRoundIds?.length
     ? session.rounds.filter((r) => opts.includedRoundIds!.includes(r.id))
     : session.rounds;
 
+  const isEligibleResponse = (resp?: { status: RunStatus; content: string }) => {
+    if (!resp || resp.content.trim().length === 0) return false;
+    return includePartial ? true : resp.status === 'done';
+  };
+
   const memberFilter = opts.includedMemberIds?.length ? new Set(opts.includedMemberIds) : undefined;
   const participatingMembers = session.members.filter((m) => {
     if (memberFilter && !memberFilter.has(m.id)) return false;
-    return rounds.some((r) => {
-      const resp = r.responses[m.id];
-      return resp && resp.content.trim().length > 0;
-    });
+    return rounds.some((r) => isEligibleResponse(r.responses[m.id]));
   });
 
   if (participatingMembers.length === 0) {
-    throw new Error('No completed member proposals available to judge.');
+    throw new Error(
+      includePartial
+        ? 'No non-empty member proposals available to judge.'
+        : 'No completed member proposals available to judge yet (wait for at least one member to finish, or enable partial responses).',
+    );
   }
 
   const orderedMembers: CouncilMember[] = opts.blindMode
@@ -85,6 +107,8 @@ export function buildJudgePrompt(
 
   const proposalMapping: Record<string, string> = {};
   const labelByMemberId = new Map<string, string>();
+  const participantManifest: LeaderParticipantManifestEntry[] = [];
+
   orderedMembers.forEach((m, idx) => {
     const displayLabel = opts.blindMode ? `Proposal ${indexToLetter(idx)}` : `${m.label} (${m.agentId}/${m.model})`;
     proposalMapping[displayLabel] = m.id;
@@ -107,22 +131,46 @@ export function buildJudgePrompt(
   for (const m of orderedMembers) {
     const label = labelByMemberId.get(m.id)!;
     const perRoundChunks: string[] = [];
+    let anyPartial = false;
+    let worstStatus: RunStatus = 'done';
+
     for (const r of rounds) {
       const resp = r.responses[m.id];
-      if (!resp || !resp.content.trim()) continue;
+      if (!isEligibleResponse(resp)) continue;
+      const isPartial = resp.status !== 'done';
+      if (isPartial) {
+        anyPartial = true;
+        worstStatus = resp.status;
+      }
+      const degradedBanner = isPartial
+        ? `> ⚠️ **[DEGRADED / PARTIAL RESPONSE — status: \`${resp.status}\`${resp.error ? `, error: ${resp.error}` : ''}]** This response did not complete cleanly. Do NOT treat missing sections or omissions as consensus.\n\n`
+        : '';
+
       if (rounds.length > 1) {
-        perRoundChunks.push(`### Round #${r.index}${r.kind === 'targeted' ? ` (Targeted prompt: ${r.prompt.trim().slice(0, 120)})` : ''}\n\n${resp.content.trim()}`);
+        perRoundChunks.push(
+          `### Round #${r.index}${r.kind === 'targeted' ? ` (Targeted prompt: ${r.prompt.trim().slice(0, 120)})` : ''}\n\n${degradedBanner}${resp.content.trim()}`,
+        );
       } else {
-        perRoundChunks.push(resp.content.trim());
+        perRoundChunks.push(`${degradedBanner}${resp.content.trim()}`);
       }
     }
-    proposalBlocks.push(`## ${label}\n\n${perRoundChunks.join('\n\n')}`);
+
+    participantManifest.push({
+      alias: label,
+      memberId: m.id,
+      status: worstStatus,
+      partial: anyPartial,
+    });
+
+    const headingSuffix = anyPartial ? ' [DEGRADED / PARTIAL]' : '';
+    proposalBlocks.push(`## ${label}${headingSuffix}\n\n${perRoundChunks.join('\n\n')}`);
   }
 
   sections.push(`---\n\n# Competing Proposals (${orderedMembers.length})\n\n${proposalBlocks.join('\n\n---\n\n')}`);
 
   return {
     proposalMapping,
+    participantManifest,
     fullPrompt: sections.join('\n\n'),
   };
 }
@@ -257,11 +305,16 @@ export function buildExportBundle(
   }
 
   if (opts.includeDecisionAppendix && review) {
+    const manifestByMemberId = new Map((review.participantManifest ?? []).map((e) => [e.memberId, e]));
     const mappingLines = Object.entries(review.proposalMapping).map(([alias, mid]) => {
       const m = session.members.find((x) => x.id === mid);
       const rel = proposalPathByMemberId.get(mid);
+      const manifest = manifestByMemberId.get(mid);
+      const statusTag = manifest?.partial ? ` *(degraded: ${manifest.status})*` : '';
       const label = m ? `${m.label} (\`${m.agentId}\` / \`${m.model}\`)` : mid;
-      return rel ? `- **${alias}**: ${label} — [Raw Proposal](./${rel})` : `- **${alias}**: ${label}`;
+      return rel
+        ? `- **${alias}**: ${label}${statusTag} — [Raw Proposal](./${rel})`
+        : `- **${alias}**: ${label}${statusTag}`;
     });
     const firstJudge = review.turns.find((t) => t.role === 'leader' && t.content.trim());
     const appendix: string[] = [

@@ -78,10 +78,18 @@ export interface LeaderTurn {
   content: string;
   status?: RunStatus;
   activities?: ToolActivity[];
+  gitGuard?: GitGuardReport;
   startedAt?: number;
   finishedAt?: number;
   error?: string;
   ts: number;
+}
+
+export interface LeaderParticipantManifestEntry {
+  alias: string;
+  memberId: string;
+  status: RunStatus;
+  partial: boolean;
 }
 
 export interface LeaderReview {
@@ -90,6 +98,8 @@ export interface LeaderReview {
   blindMode: boolean;
   /** Maps anonymized label (e.g. "Proposal A") -> CouncilMember.id */
   proposalMapping: Record<string, string>;
+  /** Explicit completion status of each proposal included in this review */
+  participantManifest?: LeaderParticipantManifestEntry[];
   /** Round IDs included in this evaluation */
   includedRoundIds: string[];
   judgePrompt: string;
@@ -191,6 +201,12 @@ export type StreamEvent =
       turnId: string;
       mode: 'delta' | 'replace';
       text: string;
+    }
+  | {
+      type: 'leader_git_guard';
+      reviewId: string;
+      turnId: string;
+      gitGuard: GitGuardReport;
     }
   | {
       type: 'heartbeat';

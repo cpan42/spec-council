@@ -154,6 +154,18 @@ function applyStreamEvent(prev: CouncilSession | null, evt: StreamEvent): Counci
         }),
       };
 
+    case 'leader_git_guard':
+      return {
+        ...prev,
+        leaderReviews: prev.leaderReviews.map((rev) => {
+          if (rev.id !== evt.reviewId) return rev;
+          return {
+            ...rev,
+            turns: rev.turns.map((t) => (t.id === evt.turnId ? { ...t, gitGuard: evt.gitGuard } : t)),
+          };
+        }),
+      };
+
     default:
       return prev;
   }

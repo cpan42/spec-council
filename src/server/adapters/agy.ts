@@ -53,12 +53,19 @@ export class AgyAdapter implements AgentAdapter {
     return models;
   }
 
-  buildArgs(options: AdapterRunOptions, promptText: string): string[] {
-    const args = ['--output-format', 'stream-json', '--mode', 'plan', '--sandbox', '--disable-slash-commands'];
+  buildArgs(options: AdapterRunOptions): string[] {
+    const args = [
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
+      '--mode',
+      'plan',
+      '--sandbox',
+      '--disable-slash-commands',
+    ];
     if (!isDefaultModel(options.model)) args.push('--model', options.model);
     if (options.resumeSessionId) args.push('-r', options.resumeSessionId);
-    // Note: agy's -p/--print flag takes the prompt string as its value!
-    args.push(`--print=${promptText}`);
     return args;
   }
 
@@ -73,10 +80,14 @@ export class AgyAdapter implements AgentAdapter {
         ? `${options.systemPreamble}\n${agyNote}\n\n---\n\n${options.prompt}`
         : options.prompt;
 
+    // Stream prompt as NDJSON over stdin to avoid OS ARG_MAX / E2BIG limits on large Leader Judge prompts
+    const stdinPayload = `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`;
+
     const result = await streamProcess({
       bin,
-      args: this.buildArgs(options, prompt),
+      args: this.buildArgs(options),
       cwd: options.workspacePath,
+      stdin: stdinPayload,
       signal: options.signal,
       onLine: (line) => parser.handle(line),
     });

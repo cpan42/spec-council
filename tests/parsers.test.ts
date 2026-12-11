@@ -16,6 +16,8 @@ describe('CLI Adapter read-only arg builders', () => {
     });
     expect(args).toContain('--permission-mode');
     expect(args).toContain('dontAsk');
+    expect(args).toContain('--allowedTools');
+    expect(args.join(' ')).toContain('WebSearch,WebFetch');
     expect(args).toContain('--disallowedTools');
     expect(args.join(' ')).toContain('Edit,Write');
     expect(args).toContain('--model');
@@ -72,17 +74,22 @@ describe('CLI Adapter read-only arg builders', () => {
     ]);
   });
 
-  it('AgyAdapter uses --mode plan --sandbox and attaches prompt to --print=', () => {
-    const args = new AgyAdapter().buildArgs(
-      { workspacePath: '/tmp/repo', model: 'gemini-4-neon-high', prompt: 'hello', resumeSessionId: 'conv-1' },
-      'hello prompt',
-    );
+  it('AgyAdapter uses --input-format stream-json and --mode plan --sandbox without argv prompt', () => {
+    const args = new AgyAdapter().buildArgs({
+      workspacePath: '/tmp/repo',
+      model: 'gemini-4-neon-high',
+      prompt: 'hello',
+      resumeSessionId: 'conv-1',
+    });
+    expect(args).toContain('--input-format');
+    expect(args).toContain('--output-format');
+    expect(args).toContain('stream-json');
     expect(args).toContain('--mode');
     expect(args).toContain('plan');
     expect(args).toContain('--sandbox');
     expect(args).toContain('-r');
     expect(args).toContain('conv-1');
-    expect(args.at(-1)).toBe('--print=hello prompt');
+    expect(args.some((a) => a.startsWith('--print'))).toBe(false);
   });
 });
 

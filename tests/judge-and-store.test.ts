@@ -71,6 +71,32 @@ describe('buildJudgePrompt & buildExportMarkdown', () => {
     const payload = buildJudgePrompt(sampleSession(), { blindMode: false });
     expect(payload.fullPrompt).toContain('Claude Code · opus');
     expect(payload.fullPrompt).toContain('OpenCode · deepseek-v4-pro');
+    expect(payload.fullPrompt).toContain('Human Decision Questions');
+    expect(payload.fullPrompt).toContain('Kill Criteria');
+  });
+
+  it('excludes partial/errored responses by default and tags them degraded when opted in', () => {
+    const s = sampleSession();
+    s.rounds[0].responses.m2 = {
+      memberId: 'm2',
+      status: 'error',
+      content: 'Half-written draft before timeout...',
+      error: 'timeout',
+      activities: [],
+    };
+
+    const strict = buildJudgePrompt(s, { blindMode: true, rng: () => 0.1 });
+    expect(Object.values(strict.proposalMapping)).toEqual(['m1']);
+    expect(strict.fullPrompt).not.toContain('Half-written draft');
+    expect(strict.participantManifest).toEqual([{ alias: 'Proposal A', memberId: 'm1', status: 'done', partial: false }]);
+
+    const withPartial = buildJudgePrompt(s, { blindMode: true, includePartialResponses: true, rng: () => 0.1 });
+    expect(Object.keys(withPartial.proposalMapping)).toEqual(['Proposal A', 'Proposal B']);
+    expect(withPartial.fullPrompt).toContain('[DEGRADED / PARTIAL RESPONSE');
+    expect(withPartial.fullPrompt).toContain('Half-written draft before timeout...');
+    expect(withPartial.participantManifest.some((e) => e.memberId === 'm2' && e.partial && e.status === 'error')).toBe(
+      true,
+    );
   });
 
   it('exports final design with separate proposal files under proposals/ linked from design.md', () => {

@@ -10,6 +10,8 @@ import {
   Maximize2,
   Scale,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Square,
   Terminal,
 } from 'lucide-react';
@@ -30,6 +32,7 @@ export function LeaderPanel({ session, agents, defaultJudgePrompt, onExportRevie
   const [showLauncher, setShowLauncher] = useState(session.leaderReviews.length === 0);
   const [selectedLeaders, setSelectedLeaders] = useState<SelectedAgentMember[]>([]);
   const [blindMode, setBlindMode] = useState(true);
+  const [includePartialResponses, setIncludePartialResponses] = useState(false);
   const [judgePrompt, setJudgePrompt] = useState(defaultJudgePrompt);
   const [showPromptEditor, setShowPromptEditor] = useState(false);
   const [runningJudge, setRunningJudge] = useState(false);
@@ -67,8 +70,20 @@ export function LeaderPanel({ session, agents, defaultJudgePrompt, onExportRevie
   }, [session.leaderReviews.length]);
 
   const completedMembersCount = session.members.filter((m) =>
-    session.rounds.some((r) => r.responses[m.id]?.content.trim()),
+    session.rounds.some((r) => r.responses[m.id]?.status === 'done' && r.responses[m.id]?.content.trim()),
   ).length;
+
+  const partialMembersCount = session.members.filter((m) => {
+    const hasDone = session.rounds.some((r) => r.responses[m.id]?.status === 'done' && r.responses[m.id]?.content.trim());
+    const hasPartial = session.rounds.some(
+      (r) => r.responses[m.id] && r.responses[m.id].status !== 'done' && r.responses[m.id].content.trim(),
+    );
+    return !hasDone && hasPartial;
+  }).length;
+
+  const eligibleMembersCount = includePartialResponses
+    ? completedMembersCount + partialMembersCount
+    : completedMembersCount;
 
   const handleRunJudge = async () => {
     if (selectedLeaders.length === 0) return setError('Select at least one Leader LLM.');
@@ -79,6 +94,7 @@ export function LeaderPanel({ session, agents, defaultJudgePrompt, onExportRevie
         leaders: selectedLeaders.map((l) => ({ agentId: l.agentId, model: l.model, label: l.label })),
         blindMode,
         judgePrompt,
+        includePartialResponses,
       });
       setShowLauncher(false);
     } catch (err) {
@@ -149,17 +165,33 @@ export function LeaderPanel({ session, agents, defaultJudgePrompt, onExportRevie
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-200">
-              <input
-                type="checkbox"
-                checked={blindMode}
-                onChange={(e) => setBlindMode(e.target.checked)}
-                className="h-4 w-4 rounded border-zinc-700 bg-zinc-950 text-indigo-500 focus:ring-indigo-500"
-              />
-              <span>
-                <strong>Blind Peer Review</strong> (anonymize as <code>Proposal A / B / C</code> in shuffled order to reduce model bias)
-              </span>
-            </label>
+            <div className="space-y-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-200">
+                <input
+                  type="checkbox"
+                  checked={blindMode}
+                  onChange={(e) => setBlindMode(e.target.checked)}
+                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950 text-indigo-500 focus:ring-indigo-500"
+                />
+                <span>
+                  <strong>Blind Peer Review</strong> (anonymize as <code>Proposal A / B / C</code> in shuffled order to reduce model bias)
+                </span>
+              </label>
+
+              {partialMembersCount > 0 && (
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-amber-300/90">
+                  <input
+                    type="checkbox"
+                    checked={includePartialResponses}
+                    onChange={(e) => setIncludePartialResponses(e.target.checked)}
+                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-950 text-amber-500 focus:ring-amber-500"
+                  />
+                  <span>
+                    Include {partialMembersCount} partial/errored response(s) (explicitly tagged <code>[DEGRADED / PARTIAL]</code>)
+                  </span>
+                </label>
+              )}
+            </div>
 
             <button
               type="button"
@@ -189,12 +221,15 @@ export function LeaderPanel({ session, agents, defaultJudgePrompt, onExportRevie
 
           <div className="flex items-center justify-between">
             <span className="text-xs text-zinc-500">
-              Evaluating <strong className="text-zinc-300">{completedMembersCount}</strong> proposal(s) across{' '}
+              Evaluating <strong className="text-zinc-300">{eligibleMembersCount}</strong> proposal(s) across{' '}
               <strong className="text-zinc-300">{session.rounds.length}</strong> round(s)
+              {partialMembersCount > 0 && !includePartialResponses && (
+                <span className="ml-1 text-amber-400/80">({partialMembersCount} incomplete excluded)</span>
+              )}
             </span>
             <button
               type="button"
-              disabled={runningJudge || selectedLeaders.length === 0 || completedMembersCount === 0}
+              disabled={runningJudge || selectedLeaders.length === 0 || eligibleMembersCount === 0}
               onClick={() => void handleRunJudge()}
               className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -317,6 +352,25 @@ function LeaderReviewCard({
           )}
         </div>
         <div className="flex items-center gap-2">
+          {lastTurn?.gitGuard?.isGitRepo && lastTurn.gitGuard.cleanAfter !== undefined && (
+            lastTurn.gitGuard.cleanAfter ? (
+              <span
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-300"
+                title="Verified via git status before and after this Leader turn"
+              >
+                <ShieldCheck className="h-3 w-3" />
+                Clean
+              </span>
+            ) : (
+              <span
+                className="inline-flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/15 px-2 py-0.5 text-[10px] text-red-300"
+                title={`Detected changes: ${(lastTurn.gitGuard.changedFiles ?? []).join(', ')}`}
+              >
+                <ShieldAlert className="h-3 w-3" />
+                Changed
+              </span>
+            )
+          )}
           {lastTurn?.status && (
             <StatusBadge status={lastTurn.status} startedAt={lastTurn.startedAt} finishedAt={lastTurn.finishedAt} />
           )}

@@ -19,13 +19,15 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly name = 'Claude Code';
   readonly binary = 'claude';
   readonly readOnlySummary =
-    '--permission-mode dontAsk + allow Read/Grep/Glob/read-only git + deny Edit/Write/NotebookEdit';
+    '--permission-mode dontAsk + allow Read/Grep/Glob/WebSearch/WebFetch/read-only git + deny Edit/Write/NotebookEdit';
 
   static readonly ALLOWED_TOOLS = [
     'Read',
     'Grep',
     'Glob',
     'LS',
+    'WebSearch',
+    'WebFetch',
     'Bash(git log:*)',
     'Bash(git show:*)',
     'Bash(git diff:*)',

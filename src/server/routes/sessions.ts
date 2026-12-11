@@ -94,6 +94,7 @@ export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: Js
         leaders: Array.isArray(body.leaders) ? body.leaders : [],
         blindMode: body.blindMode !== false,
         judgePrompt: typeof body.judgePrompt === 'string' ? body.judgePrompt : undefined,
+        includePartialResponses: Boolean(body.includePartialResponses),
         includedRoundIds: Array.isArray(body.includedRoundIds) ? body.includedRoundIds : undefined,
         includedMemberIds: Array.isArray(body.includedMemberIds) ? body.includedMemberIds : undefined,
       });
