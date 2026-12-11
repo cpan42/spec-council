@@ -77,9 +77,9 @@ Each CLI emits its own proprietary NDJSON schema. Each thin adapter normalizes i
 3. **Served-Model Verification (`servedModel`)**:
    - Captures the actual runtime model reported by the CLI (resolving `default`/`auto` aliases and catching silent server-side model fallbacks).
    - `isServedModelMismatch()` normalizes punctuation, provider prefixes, and display names (e.g., `gemini-3.5-flash` ↔ `Gemini 3.5 Flash`) so real fallbacks trigger an amber warning without false positives.
-4. **Dynamic Model Discovery & Caching**:
+4. **Progressive Per-Agent Discovery & Caching**:
    - `opencode`, `agy`, `cursor-agent`, and `pi` dynamically discover live model catalogs (stripping ANSI codes, spinner frames, and zero-width characters).
-   - `AdapterRegistry.detectAll()` caches detection results for 10 minutes with in-flight promise deduplication (and a manual `↻` refresh button in the UI).
+   - `AdapterRegistry` caches detection **per adapter** (10-minute TTL with per-agent in-flight deduplication) and streams results progressively via `GET /api/agents/stream` so fast CLIs (`claude`, `codex`, `pi`) become selectable in ~200 ms without waiting for slower remote model catalog fetches.
 
 ---
 
@@ -89,11 +89,17 @@ Each CLI emits its own proprietary NDJSON schema. Each thin adapter normalizes i
    - Before invoking Leader evaluation, participating proposals are shuffled via Fisher–Yates and anonymized so Leaders cannot favor their own model family.
 2. **Shared Multi-Leader Blind Mapping**:
    - When running multiple Leaders in parallel (e.g., Gemini + GLM + Claude), all Leaders receive the **exact same** `Proposal A / B / C` mapping so humans can compare verdicts side-by-side without mental remapping.
-3. **Degraded / Partial Response Guard**:
+3. **Fair Per-Participant Conversation Scoping (Targeted Follow-Up Isolation)**:
+   - Leader input is transparently assembled into three clean parts (and previewable read-only in the UI before launch):
+     1. **`Your Leader Prompt`**: domain-agnostic universal comparison rubric (editable WYSIWYG).
+     2. **`# Original Prompt`**: the shared `Round #1` question appears **once** so large attached reference files are never duplicated N times across every participant.
+     3. **`# Council Conversations (N)`**: each participant's full multi-round history is presented independently (`(1 turn)`, `(3 turns)`, etc.). Follow-up questions (`Round #2+`) appear **exclusively inside the specific participant's conversation where they were actually asked** (untruncated), paired directly above that participant's reply.
+   - Whenever targeted follow-ups exist, an explicit fairness note instructs the Leader **not** to penalize other participants for follow-up questions they were never asked — eliminating unfair grading bias while still allowing the Leader to synthesize insights unearthed during targeted deep dives.
+4. **Degraded / Partial Response Guard**:
    - Proposals that errored, timed out, or were cancelled are excluded from Leader input by default.
    - If the user explicitly opts to include partial drafts, the Judge prompt injects an explicit participant manifest and `[DEGRADED / PARTIAL]` warning so an absent or truncated proposal is never misinterpreted as consensus.
-4. **Structured 6-Section Design Diff Contract**:
-   - Executive Verdict · Consensus Points · Key Divergences & Design Diff Matrix (with Unresolved Dissent) · Unique Risks, Blind Spots & Kill Criteria · Synthesized Recommended Design · Open Questions for Human Decision.
+5. **Domain-Agnostic Synthesis Rubric**:
+   - Executive Verdict · Consensus · Key Differences & Trade-offs (comparison matrix preserving unresolved trade-offs) · Unique Blind Spots, Risks & Fact-Checks · Synthesized Recommendation · Open Questions for Decision.
 
 ---
 
@@ -107,6 +113,8 @@ Each CLI emits its own proprietary NDJSON schema. Each thin adapter normalizes i
    - Spec Council solves this systematically:
      - **Instant REST Hydration**: `useSessionStream` immediately hydrates full session state from `GET /api/sessions/:id` (~1–2 ms) instead of blocking on SSE handshake.
      - **Visibility-Aware SSE Lifecycle**: Hidden background tabs automatically close their `EventSource` via `visibilitychange` (and `pagehide`/`beforeunload` on navigation/reload), immediately re-syncing and reconnecting when focused. Even with 20+ open tabs, only the visible tab holds an SSE socket.
-3. **Structured Multi-File Export & Collapsed Prompt Attachments**:
-   - Reference files imported in the composer (`Import File` or drag & drop) are bounded (512 KB text-only guard), wrapped in `<attached_file name="...">` blocks, and rendered as collapsible chips in both the composer and session views.
-   - Exporting writes to a dedicated timestamped folder (`spec-council/YYYYMMDD-HHmmss/design.md` + `proposals/*.md`) with relative links, keeping the main design spec concise and readable.
+3. **Local-Only Multimodal Image Attachments (`⌘V` Paste) & Collapsed File References**:
+   - Reference text/code files imported via `Import File` or drag & drop are bounded (512 KB text-only guard), wrapped in `<attached_file name="...">` blocks, and rendered as collapsible chips in both the composer and session views.
+   - Pasted screenshots (`⌘V`) or uploaded images (PNG/JPG/WebP/GIF, up to 15 MB) are saved strictly locally under `~/.spec-council/attachments/` (`POST /api/attachments/image`) and forwarded natively to all 6 CLI adapters (`codex -i`, `opencode -f`, `pi @<path>`, and `--add-dir` + native read tool for `claude`, `agy`, and `cursor-agent`) on member rounds, follow-ups, and Leader reviews.
+4. **Structured Multi-File Export**:
+   - Exporting writes to a dedicated timestamped folder (`spec-council/YYYYMMDD-HHmmss/design.md` + `proposals/*.md`) with relative links, keeping the main synthesis document concise and readable.
