@@ -177,6 +177,7 @@ spec-council/20261211-180321/
 
 ## Documentation & Development
 
+- **Architecture, Security & Design Invariants**: [docs/DESIGN.md](./docs/DESIGN.md)
 - **Product Requirements Document**: [docs/PRD.md](./docs/PRD.md) · [简体中文](./docs/PRD.zh-CN.md)
 - **v0.1 MVP Architecture**: [docs/MVP_DESIGN.md](./docs/MVP_DESIGN.md)
 

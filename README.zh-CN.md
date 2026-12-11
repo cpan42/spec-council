@@ -163,8 +163,9 @@ spec-council/20261211-180321/
 
 ## 文档与测试
 
+- **架构、安全与设计原则（Architecture & Design Invariants）**：[docs/DESIGN.md](./docs/DESIGN.md)
 - **产品需求文档**：[docs/PRD.zh-CN.md](./docs/PRD.zh-CN.md) · [English](./docs/PRD.md)
-- **v0.1 MVP 架构设计**：[docs/MVP_DESIGN.md](./docs/MVP_DESIGN.md)
+- **v0.1 MVP 初始设计**：[docs/MVP_DESIGN.md](./docs/MVP_DESIGN.md)
 
 ```bash
 pnpm run typecheck
