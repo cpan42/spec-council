@@ -2,7 +2,7 @@
 
 > [English](./README.md) | **简体中文**
 
-**零额外 API Key，直接复用你本机已登录的 Claude Code、Codex、OpenCode 与 Antigravity (`agy`)，在真实代码库上以严格只读模式并行会诊，经匿名盲审产出结构化 Tech Design Diff。**
+**零额外 API Key，直接复用你本机已登录的 Claude Code、Codex、OpenCode、Antigravity (`agy`) 与 Cursor (`cursor-agent`)，在真实代码库上以严格只读模式并行会诊，经匿名盲审产出结构化 Tech Design Diff。**
 
 <p align="center">
   <img src="./docs/demo.gif" alt="Spec Council 界面演示 — 配置阵容、左侧目录树阅读、多成员并排对比、Leader 盲审 Design Diff、浅色/深色主题与一键导出" width="100%" />
@@ -35,6 +35,7 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
    - `codex exec --json -`（Prompt 走 `stdin`）
    - `opencode run --format json`（Prompt 走 `stdin`）
    - `agy --input-format stream-json --output-format stream-json`（NDJSON 走 `stdin`，彻底规避系统 `ARG_MAX` 参数长度限制）
+   - `cursor-agent -p --mode ask --output-format stream-json --stream-partial-output`（Prompt 走 `stdin`）
 2. **统一事件流与纯净正文提取**：每个薄 Adapter 把各家异构的 NDJSON 流实时归一化为标准事件（工具调用日志、思考过程、文本增量、实际服务模型 `servedModel`、原生会话 ID），自动将调工具前的过程播报归入折叠的活动日志，保持最终正文和导出的 `design.md` 干净整洁，并通过 **SSE** 实时推送到前端。
 3. **原生多轮 Session Resume**：首轮结束后自动捕获各 CLI 返回的原生 `session_id` / `thread_id` / `conversation_id`，后续广播追问、单成员定向追问以及与 Leader 的 Refine 对话都会复用原生续接参数（`--resume`、`exec resume`、`-s`、`-r`），完整保留代码库探索上下文。
 4. **纵深只读安全与进程托管**：所有 CLI 均启用原生只读 / Plan 参数并默认屏蔽外部 MCP Server（`--strict-mcp-config`、`mcp_servers={}`）以提速并减少副作用；成员轮次与 Leader 轮次执行前后均做 `git status` + `git diff HEAD` 快照比对。子进程生命周期由本地后端统一托管（刷新浏览器不中断），会话以原子 JSON 持久化在 `~/.spec-council/sessions/`。
@@ -43,8 +44,8 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
 
 ## 核心特性
 
-- **零额外 API Key**：直接调用本地已授权的 CLI 订阅（`claude`、`codex`、`opencode`、`agy`），无需再配一套 OpenRouter 或厂商 Key。
-- **同 Agent 多开不同 Model（`Agent × Model` 矩阵）**：支持自由混搭多款 CLI，也支持在同一评议会中多次添加同一个 CLI 搭配不同模型（例如多开 `opencode` 同时横评 DeepSeek、GLM、Kimi、MiniMax，再叠加 Claude Code、Codex 与 Agy）。`opencode` 和 `agy` 原生动态拉取全部可用模型列表。
+- **零额外 API Key**：直接调用本地已授权的 CLI 订阅（`claude`、`codex`、`opencode`、`agy`、`cursor-agent`），无需再配一套 OpenRouter 或厂商 Key。
+- **同 Agent 多开不同 Model（`Agent × Model` 矩阵）**：支持自由混搭多款 CLI，也支持在同一评议会中多次添加同一个 CLI 搭配不同模型（例如多开 `opencode` 横评 DeepSeek、GLM、Kimi，或多开 `cursor-agent` 同时跑 Claude / GPT / Gemini / Grok）。`opencode`、`agy` 和 `cursor-agent` 均支持动态拉取全部可用模型列表。
 - **原生只读隔离 + 全链路 Git 洁净度守卫**：所有参会成员和 Leader 均强制运行在只读/Plan 模式，默认隔离外部 MCP Server，并在每轮成员与 Leader 执行前后自动比对 `git status` / `git diff HEAD`。
 - **广播 & 定向多轮追问**：复用各 CLI 原生 Session Resume（`--resume`、`exec resume`、`-s`、`-r`），支持群发新约束或只点名某一位成员深挖细节。
 - **单 / 多 Leader 匿名盲审与结构化 Design Diff**：
@@ -82,6 +83,7 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
   - [`codex`](https://github.com/openai/codex)（OpenAI Codex CLI）
   - [`opencode`](https://opencode.ai/)（OpenCode，通过 `opencode models` 动态拉取模型）
   - [`agy`](https://antigravity.google/)（Google Antigravity CLI，通过 `agy models` 动态拉取模型）
+  - [`cursor-agent`](https://cursor.com/cli)（Cursor CLI，通过 `cursor-agent models` 动态拉取模型）
 
 ### 方式一：源码运行
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AgyAdapter, AgyStreamParser, parseAgyModels } from '../src/server/adapters/agy.js';
+import { CursorAdapter, CursorStreamParser, parseCursorModels } from '../src/server/adapters/cursor.js';
 import { ClaudeAdapter, ClaudeStreamParser } from '../src/server/adapters/claude.js';
 import { CodexAdapter, CodexStreamParser } from '../src/server/adapters/codex.js';
 import { OpenCodeAdapter, OpenCodeStreamParser, parseOpenCodeModels } from '../src/server/adapters/opencode.js';
@@ -268,5 +269,131 @@ describe('CLI JSONL stream parsers', () => {
       '\r⠋ Fetching available models...\rgemini-4-neon-high             Gemini 4 Neon (High)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n',
     );
     expect(agy.map((m) => m.id)).toEqual(['gemini-4-neon-high', 'claude-opus-5-5-high']);
+
+    const cursor = parseCursorModels(
+      'Available models\n\nauto - Auto (default)\ngpt-5.3-codex - Codex 5.3\ngrok-4.7-high-fast - Grok 4.7 High Fast\u200b\u200b\nclaude-opus-5-thinking-high - Claude Opus 5 1M Thinking\n\nTip: use --model <id>\n',
+    );
+    expect(cursor.map((m) => m.id)).toEqual([
+      'gpt-5.3-codex',
+      'grok-4.7-high-fast',
+      'claude-opus-5-thinking-high',
+    ]);
+    expect(cursor[1].label).toBe('Grok 4.7 High Fast (grok-4.7-high-fast)');
+  });
+
+  it('CursorAdapter builds strict read-only ask args with sandbox, workspace, model, and resume', () => {
+    const adapter = new CursorAdapter();
+    const args1 = adapter.buildArgs({
+      workspacePath: '/repo',
+      prompt: 'design auth',
+      model: 'claude-opus-5-thinking-high',
+    });
+    expect(args1).toEqual([
+      '-p',
+      '--mode',
+      'ask',
+      '--output-format',
+      'stream-json',
+      '--stream-partial-output',
+      '--sandbox',
+      'enabled',
+      '--trust',
+      '--workspace',
+      '/repo',
+      '--model',
+      'claude-opus-5-thinking-high',
+    ]);
+    expect(args1).not.toContain('--approve-mcps');
+    expect(args1).not.toContain('--force');
+
+    const args2 = adapter.buildArgs({
+      workspacePath: '/repo',
+      prompt: 'follow up',
+      model: 'auto',
+      resumeSessionId: 'cur-sess-1',
+    });
+    expect(args2).not.toContain('--model');
+    expect(args2).toContain('--resume');
+    expect(args2).toContain('cur-sess-1');
+  });
+
+  it('CursorStreamParser deduplicates partial deltas vs final assistant event and strips pre-tool narration', () => {
+    const deltas: string[] = [];
+    const replaces: string[] = [];
+    const activities: string[] = [];
+    let sid = '';
+    let served = '';
+    const parser = new CursorStreamParser({
+      onSessionId: (s) => (sid = s),
+      onServedModel: (m) => (served = m),
+      onTextDelta: (d) => deltas.push(d),
+      onTextReplace: (t) => replaces.push(t),
+      onActivity: (a) => activities.push(`${a.kind}:${a.summary}`),
+    });
+
+    parser.handle(
+      JSON.stringify({
+        type: 'system',
+        subtype: 'init',
+        session_id: 'cur-123',
+        model: 'Gemini 3.5 Flash',
+      }),
+    );
+    parser.handle(JSON.stringify({ type: 'thinking', subtype: 'delta', text: '**Reading package.json**\nDetails...' }));
+    parser.handle(JSON.stringify({ type: 'thinking', subtype: 'completed' }));
+    // Pre-tool narration should be demoted when tool_call starts
+    parser.handle(
+      JSON.stringify({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'Let me inspect package.json first.' }] },
+        timestamp_ms: 1000,
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'tool_call',
+        subtype: 'started',
+        tool_call: { readToolCall: { args: { path: '/repo/package.json' } } },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'The package is ' }] },
+        timestamp_ms: 2000,
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'spec-council.' }] },
+        timestamp_ms: 2050,
+      }),
+    );
+    // Final assembled assistant message without timestamp_ms must NOT duplicate text
+    parser.handle(
+      JSON.stringify({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'The package is spec-council.' }] },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'The package is spec-council.',
+        session_id: 'cur-123',
+      }),
+    );
+
+    expect(sid).toBe('cur-123');
+    expect(served).toBe('Gemini 3.5 Flash');
+    expect(parser.content).toBe('The package is spec-council.');
+    expect(deltas).toEqual(['Let me inspect package.json first.', 'The package is ', 'spec-council.']);
+    expect(replaces).toEqual(['']); // reset once when tool_call demoted pre-tool narration
+    expect(activities.some((a) => a.startsWith('thinking:Reading package.json'))).toBe(true);
+    expect(activities.some((a) => a.includes('/repo/package.json'))).toBe(true);
+    expect(activities.some((a) => a.includes('Let me inspect package.json first.'))).toBe(true);
   });
 });

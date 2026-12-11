@@ -40,7 +40,7 @@ const CONTENT: Record<
       {
         num: '1',
         title: '绑定本地仓库 & 组建 Agent × Model 阵容',
-        desc: '点击左侧 + New Council，填入本地代码库路径并选择参会成员。支持同一个 CLI Agent（如 OpenCode）多开不同 Model，直接复用本机 CLI 订阅，无需额外配置 API Key。',
+        desc: '点击左侧 + New Council，填入本地代码库路径并选择参会成员。支持同一个 CLI Agent（如 OpenCode / Cursor）多开不同 Model，直接复用本机 CLI 订阅，无需额外配置 API Key。',
       },
       {
         num: '2',
@@ -93,7 +93,7 @@ const CONTENT: Record<
       {
         num: '1',
         title: 'Select Workspace & Build Agent × Model Roster',
-        desc: 'Click + New Council, choose a local repository path, and pick your council members. You can add the same CLI Agent multiple times with different Models (e.g. OpenCode) — zero extra API keys needed.',
+        desc: 'Click + New Council, choose a local repository path, and pick your council members. You can add the same CLI Agent multiple times with different Models (e.g. OpenCode or Cursor) — zero extra API keys needed.',
       },
       {
         num: '2',

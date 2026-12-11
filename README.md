@@ -2,7 +2,7 @@
 
 > **English** | [简体中文](./README.zh-CN.md)
 
-**Run Claude Code, Codex, OpenCode & Antigravity (`agy`) side-by-side in read-only mode over your real repository to produce blind-reviewed Tech Design Diffs — zero extra API keys required.**
+**Run Claude Code, Codex, OpenCode, Antigravity (`agy`) & Cursor (`cursor-agent`) side-by-side in read-only mode over your real repository to produce blind-reviewed Tech Design Diffs — zero extra API keys required.**
 
 <p align="center">
   <img src="./docs/demo.gif" alt="Spec Council Walkthrough — Setup, Sidebar Folder Tree, Split Compare, Blind Leader Design Diff, Light/Dark Theme, and Export Bundle" width="100%" />
@@ -35,6 +35,7 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
    - `codex exec --json -` (prompt piped over `stdin`)
    - `opencode run --format json` (prompt piped over `stdin`)
    - `agy --input-format stream-json --output-format stream-json` (NDJSON prompt over `stdin`, avoiding OS `ARG_MAX` limits)
+   - `cursor-agent -p --mode ask --output-format stream-json --stream-partial-output` (prompt piped over `stdin`)
 2. **Normalized Event Stream & Clean Outputs**: Each thin adapter parses its CLI's native NDJSON stream into unified events (`tool_use`, `thinking`, `text_delta`, `servedModel`, `sessionId`), demotes pre-tool narration (e.g. *"Let me read file X..."*) into the collapsible activity log so the final Markdown stays clean, and fans updates out to the browser via **SSE**.
 3. **Native Multi-Turn Session Resume**: After Round 1, Spec Council binds each CLI's native session/thread/conversation ID (`--resume`, `exec resume`, `-s`, `-r`) so broadcast follow-ups, targeted follow-ups, and Leader refinements keep full codebase context without re-explaining everything.
 4. **Defense-in-Depth Read-Only Safety**: Every CLI runs with its native read-only / plan flags plus external MCP disabled by default (`--strict-mcp-config`, `mcp_servers={}`), backed by pre/post `git status` + `git diff HEAD` snapshots on both member rounds and Leader turns. All subprocesses are owned by the local backend (surviving browser refreshes) and saved as atomic JSON files in `~/.spec-council/sessions/`.
@@ -43,8 +44,8 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
 
 ## Core Features
 
-- **Zero Extra API Keys**: Reuses your already-authenticated local CLI subscriptions (`claude`, `codex`, `opencode`, `agy`).
-- **Multi-Instance `Agent × Model` Matrix**: Mix multiple CLIs — and spawn **multiple instances of the same CLI with different models** in one council (e.g., 3× `opencode` running DeepSeek, GLM, and Kimi alongside Claude Code, Codex, and Agy). Dynamic model discovery works out of the box for `opencode` (`opencode models`) and `agy` (`agy models`).
+- **Zero Extra API Keys**: Reuses your already-authenticated local CLI subscriptions (`claude`, `codex`, `opencode`, `agy`, `cursor-agent`).
+- **Multi-Instance `Agent × Model` Matrix**: Mix multiple CLIs — and spawn **multiple instances of the same CLI with different models** in one council (e.g., 3× `opencode` running DeepSeek, GLM, and Kimi, or multiple `cursor-agent` instances across Claude / GPT / Gemini / Grok). Dynamic model discovery works out of the box for `opencode`, `agy`, and `cursor-agent`.
 - **Native Read-Only Safety + Git Cleanliness Guard**: Every member and Leader runs with strict read-only flags, external MCP isolation by default, and pre/post `git status` + `git diff HEAD` verification.
 - **Broadcast & Targeted Multi-Round Follow-ups**: Preserve each CLI's native session context (`--resume`, `exec resume`, `-s`, `-r`) to broadcast new constraints to everyone or drill down with a single member.
 - **Single or Multi-Leader Blind Review & Design Diff**:
@@ -82,6 +83,7 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
   - [`codex`](https://github.com/openai/codex) (OpenAI Codex CLI)
   - [`opencode`](https://opencode.ai/) (OpenCode — dynamic models via `opencode models`)
   - [`agy`](https://antigravity.google/) (Google Antigravity CLI — dynamic models via `agy models`)
+  - [`cursor-agent`](https://cursor.com/cli) (Cursor CLI — dynamic models via `cursor-agent models`)
 
 ### Option 1: Run from Source (Recommended right now)
 
@@ -138,6 +140,7 @@ Options:
 | **Codex CLI** (`codex`) | `-s read-only` OS sandbox + `approval_policy="never"` + `mcp_servers={}` | Reads `~/.codex/config.toml` + presets + custom | `codex exec resume <thread_id>` |
 | **OpenCode** (`opencode`) | `--agent plan` (built-in ruleset denies `edit:*`) | Dynamic via `opencode models` | `-s <session_id>` |
 | **Antigravity** (`agy`) | `--mode plan --sandbox --input-format stream-json` (stdin NDJSON; blocks workspace writes & shell commands) | Dynamic via `agy models` | `-r <conversation_id>` |
+| **Cursor** (`cursor-agent`) | `--mode ask --sandbox enabled` (strict read-only exploration, blocks file writes & external MCP auto-approval) | Dynamic via `cursor-agent models` | `--resume <session_id>` |
 
 In addition, **both** member rounds and Leader turns run `git status --porcelain` + `git diff HEAD` snapshots before and after execution, surfacing a live `Workspace untouched` / `Changed` guard badge directly in the UI.
 

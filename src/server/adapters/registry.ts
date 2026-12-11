@@ -4,6 +4,7 @@ import { ClaudeAdapter } from './claude.js';
 import { CodexAdapter } from './codex.js';
 import { OpenCodeAdapter } from './opencode.js';
 import { AgyAdapter } from './agy.js';
+import { CursorAdapter } from './cursor.js';
 
 export class AdapterRegistry {
   private adapters = new Map<AgentId, AgentAdapter>();
@@ -15,6 +16,7 @@ export class AdapterRegistry {
       new CodexAdapter(),
       new OpenCodeAdapter(),
       new AgyAdapter(),
+      new CursorAdapter(),
     ];
     for (const adapter of list) this.adapters.set(adapter.id, adapter);
   }

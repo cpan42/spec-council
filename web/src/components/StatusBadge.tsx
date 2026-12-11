@@ -2,15 +2,31 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Loader2, PenLine, XCircle, Ban } from 'lucide-react';
 import type { AgentId, RunStatus } from '@shared/types';
 
-/** Heuristic match so aliases like "opus" match "claude-opus-5-5" and "deepseek/deepseek-flash" matches "deepseek-flash". */
+/** Heuristic match so aliases like "opus" match "claude-opus-5-5", "deepseek/deepseek-flash" matches "deepseek-flash", and Cursor display labels like "Gemini 3.5 Flash" match "gemini-3.5-flash". */
 export function isServedModelMismatch(requested: string, served?: string): boolean {
-  if (!served || !requested || requested === 'default') return false;
+  if (!served || !requested || requested === 'default' || requested.trim().toLowerCase() === 'auto') return false;
   const req = requested.trim().toLowerCase();
   const reqShort = req.includes('/') ? req.split('/').pop()! : req;
   const srv = served.trim().toLowerCase();
   const srvShort = srv.includes('/') ? srv.split('/').pop()! : srv;
   if (req === srv || reqShort === srvShort) return false;
   if (srv.includes(reqShort) || reqShort.includes(srvShort)) return false;
+
+  // Normalize punctuation/spaces (e.g. "gemini-3.5-flash" <-> "Gemini 3.5 Flash")
+  const norm = (s: string) => s.replace(/[^a-z0-9.]+/g, '');
+  const nReq = norm(reqShort);
+  const nSrv = norm(srvShort);
+  if (nReq && nSrv && (nReq === nSrv || nSrv.includes(nReq) || nReq.includes(nSrv))) return false;
+
+  // Token overlap for display names with extra qualifiers (e.g. "claude-opus-5-thinking-high" <-> "Claude Opus 5 1M Thinking")
+  const tokens = (s: string) =>
+    s
+      .split(/[^a-z0-9.]+/)
+      .filter((t) => t.length > 0 && !['1m', 'low', 'medium', 'high', 'xhigh', 'max', 'fast', 'thinking', 'none', 'cursor'].includes(t));
+  const reqTokens = tokens(reqShort);
+  const srvTokens = new Set(tokens(srvShort));
+  if (reqTokens.length >= 2 && reqTokens.every((t) => srvTokens.has(t))) return false;
+
   return true;
 }
 
@@ -44,12 +60,14 @@ export function AgentBadge({ agentId }: { agentId: AgentId }) {
     codex: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     opencode: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
     agy: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+    cursor: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
   };
   const labels: Record<AgentId, string> = {
     claude: 'Claude Code',
     codex: 'Codex',
     opencode: 'OpenCode',
     agy: 'Agy',
+    cursor: 'Cursor',
   };
   return (
     <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${styles[agentId]}`}>
