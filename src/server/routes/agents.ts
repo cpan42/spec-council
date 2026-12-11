@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import type { AdapterRegistry } from '../adapters/registry.js';
 import { DEFAULT_JUDGE_PROMPT } from '../orchestrator/judge.js';
 import { expandHomePath } from '../store/jsonStore.js';
@@ -18,6 +19,41 @@ export function createMetaRoutes(registry: AdapterRegistry, defaultWorkspacePath
     const refresh = c.req.query('refresh') === '1' || c.req.query('refresh') === 'true';
     const agents = await registry.detectAll(refresh);
     return c.json({ agents });
+  });
+
+  /** Progressive agent detection stream: emits cached/placeholder states immediately, then each agent as it resolves. */
+  app.get('/agents/stream', (c) => {
+    const refresh = c.req.query('refresh') === '1' || c.req.query('refresh') === 'true';
+    return streamSSE(c, async (stream) => {
+      let aborted = false;
+      stream.onAbort(() => {
+        aborted = true;
+      });
+
+      const initial = registry.getInitialStates(refresh);
+      await stream.writeSSE({ event: 'init', data: JSON.stringify({ agents: initial }) });
+
+      const pending = initial.filter((a) => a.detecting);
+      await Promise.all(
+        pending.map(async (stub) => {
+          const info = await registry.detectOne(stub.id, refresh);
+          if (aborted) return;
+          try {
+            await stream.writeSSE({ event: 'agent', data: JSON.stringify({ agent: info }) });
+          } catch {
+            aborted = true;
+          }
+        }),
+      );
+
+      if (!aborted) {
+        try {
+          await stream.writeSSE({ event: 'done', data: '{}' });
+        } catch {
+          /* client closed */
+        }
+      }
+    });
   });
 
   app.get('/defaults', (c) => {

@@ -7,10 +7,12 @@ import { AgyAdapter } from './agy.js';
 import { CursorAdapter } from './cursor.js';
 import { PiAdapter } from './pi.js';
 
+const DETECT_CACHE_TTL_MS = 10 * 60_000;
+
 export class AdapterRegistry {
   private adapters = new Map<AgentId, AgentAdapter>();
-  private detectCache?: { at: number; infos: AgentInfo[] };
-  private detectInFlight?: Promise<AgentInfo[]>;
+  private perAgentCache = new Map<AgentId, { at: number; info: AgentInfo }>();
+  private perAgentInFlight = new Map<AgentId, Promise<AgentInfo>>();
 
   constructor(adapters?: AgentAdapter[]) {
     const list = adapters ?? [
@@ -34,23 +36,53 @@ export class AdapterRegistry {
     return [...this.adapters.values()];
   }
 
-  async detectAll(forceRefresh = false): Promise<AgentInfo[]> {
-    // Cache detected CLIs & model catalogs for 10 minutes (manual refresh button passes forceRefresh=true)
-    if (!forceRefresh && this.detectCache && Date.now() - this.detectCache.at < 10 * 60_000) {
-      return this.detectCache.infos;
+  /** Instant initial state for progressive UI rendering: returns cached info when warm, or a detecting stub. */
+  getInitialStates(forceRefresh = false): AgentInfo[] {
+    const now = Date.now();
+    return this.all().map((a) => {
+      const cached = this.perAgentCache.get(a.id);
+      if (!forceRefresh && cached && now - cached.at < DETECT_CACHE_TTL_MS) {
+        return cached.info;
+      }
+      return {
+        id: a.id,
+        name: a.name,
+        binary: a.binary,
+        installed: false,
+        detecting: true,
+        supportsDynamicModels: false,
+        defaultModel: 'default',
+        readOnlySummary: a.readOnlySummary,
+        models: [],
+      };
+    });
+  }
+
+  async detectOne(id: AgentId, forceRefresh = false): Promise<AgentInfo> {
+    const adapter = this.get(id);
+    const cached = this.perAgentCache.get(id);
+    if (!forceRefresh && cached && Date.now() - cached.at < DETECT_CACHE_TTL_MS) {
+      return cached.info;
     }
-    if (!forceRefresh && this.detectInFlight) {
-      return this.detectInFlight;
-    }
-    const run = Promise.all(this.all().map((a) => a.detect()))
-      .then((infos) => {
-        this.detectCache = { at: Date.now(), infos };
-        return infos;
+    const existing = !forceRefresh ? this.perAgentInFlight.get(id) : undefined;
+    if (existing) return existing;
+
+    const run = adapter
+      .detect()
+      .then((info) => {
+        const clean: AgentInfo = { ...info, detecting: false };
+        this.perAgentCache.set(id, { at: Date.now(), info: clean });
+        return clean;
       })
       .finally(() => {
-        if (this.detectInFlight === run) this.detectInFlight = undefined;
+        if (this.perAgentInFlight.get(id) === run) this.perAgentInFlight.delete(id);
       });
-    this.detectInFlight = run;
+
+    this.perAgentInFlight.set(id, run);
     return run;
+  }
+
+  async detectAll(forceRefresh = false): Promise<AgentInfo[]> {
+    return Promise.all(this.all().map((a) => this.detectOne(a.id, forceRefresh)));
   }
 }

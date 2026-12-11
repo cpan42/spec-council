@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Check, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Loader2, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import type { AgentId, AgentInfo, AgentModelOption } from '@shared/types';
 import { AgentBadge } from './StatusBadge';
 
@@ -58,9 +58,19 @@ export function groupModelsByFamily(models: AgentModelOption[]): Array<{ family:
 export function AgentPicker({ agents, selected, onChange, title, subtitle }: AgentPickerProps) {
   const installed = agents.filter((a) => a.installed);
   const [activeAgentId, setActiveAgentId] = useState<AgentId>(() => installed[0]?.id ?? 'claude');
+  const [userPickedTab, setUserPickedTab] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
   const [selectedFamily, setSelectedFamily] = useState<string | null>(null);
   const [customModel, setCustomModel] = useState('');
+
+  // Auto-switch to the first ready installed agent as soon as progressive detection resolves one
+  useEffect(() => {
+    if (userPickedTab) return;
+    const current = agents.find((a) => a.id === activeAgentId);
+    if (current?.installed) return;
+    const firstReady = agents.find((a) => a.installed);
+    if (firstReady) setActiveAgentId(firstReady.id);
+  }, [agents, activeAgentId, userPickedTab]);
 
   const activeAgent = agents.find((a) => a.id === activeAgentId) ?? installed[0] ?? agents[0];
 
@@ -163,40 +173,66 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
 
       {/* Agent tabs */}
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40">
-        <div className="flex flex-wrap items-center gap-1 border-b border-zinc-800 p-2">
-          {agents.map((a) => {
-            const isActive = activeAgent?.id === a.id;
-            return (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => {
-                  setActiveAgentId(a.id);
-                  setModelSearch('');
-                  setSelectedFamily(null);
-                  setCustomModel('');
-                }}
-                disabled={!a.installed}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                  isActive
-                    ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40'
-                    : a.installed
-                      ? 'text-zinc-300 hover:bg-zinc-800'
-                      : 'cursor-not-allowed text-zinc-600'
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${a.installed ? 'bg-emerald-400' : 'bg-zinc-600'}`}
-                />
-                <span>{a.name}</span>
-                {a.version && <span className="font-mono text-[10px] text-zinc-500">{a.version.split(' ')[0]}</span>}
-              </button>
-            );
-          })}
-        </div>
+        {agents.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-xs text-zinc-400">
+            <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+            <span>Detecting local CLI agents &amp; available models…</span>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-1 border-b border-zinc-800 p-2">
+              {agents.map((a) => {
+                const isActive = activeAgent?.id === a.id;
+                const isDetecting = Boolean(a.detecting);
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => {
+                      setUserPickedTab(true);
+                      setActiveAgentId(a.id);
+                      setModelSearch('');
+                      setSelectedFamily(null);
+                      setCustomModel('');
+                    }}
+                    disabled={!a.installed && !isDetecting}
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                      isActive
+                        ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40'
+                        : a.installed
+                          ? 'text-zinc-300 hover:bg-zinc-800'
+                          : isDetecting
+                            ? 'text-zinc-400 hover:bg-zinc-800/60'
+                            : 'cursor-not-allowed text-zinc-600'
+                    }`}
+                  >
+                    {isDetecting ? (
+                      <Loader2 className="h-3 w-3 animate-spin text-indigo-400" />
+                    ) : (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${a.installed ? 'bg-emerald-400' : 'bg-zinc-600'}`}
+                      />
+                    )}
+                    <span>{a.name}</span>
+                    {a.version && (
+                      <span className="font-mono text-[10px] text-zinc-500">{a.version.split(' ')[0]}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-        {activeAgent && (
-          <div className="space-y-2.5 p-3">
+            {activeAgent && activeAgent.detecting ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-zinc-400">
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+                <span>Detecting {activeAgent.name} &amp; fetching available models…</span>
+              </div>
+            ) : activeAgent && !activeAgent.installed ? (
+              <div className="p-4 text-xs text-zinc-500">
+                {activeAgent.name} (<code className="font-mono">{activeAgent.binary}</code>) was not found on PATH.
+              </div>
+            ) : activeAgent ? (
+              <div className="space-y-2.5 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
               <span className="inline-flex items-center gap-1 text-emerald-400/90">
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -440,7 +476,9 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
                 <Plus className="h-3 w-3" /> Add Custom
               </button>
             </div>
-          </div>
+            </div>
+            ) : null}
+          </>
         )}
       </div>
     </div>

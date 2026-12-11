@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FolderGit2, HelpCircle, Users, Wifi, WifiOff } from 'lucide-react';
 import type { AgentInfo, CouncilSession, SessionSummary } from '@shared/types';
 import { api } from './api/client';
@@ -41,14 +41,71 @@ export function App() {
     }
   }, []);
 
-  const loadAgents = useCallback(async (refresh = false) => {
+  const agentStreamRef = useRef<EventSource | null>(null);
+
+  const loadAgents = useCallback((refresh = false) => {
+    agentStreamRef.current?.close();
+    agentStreamRef.current = null;
     setRefreshingAgents(true);
-    try {
-      const { agents: list } = await api.getAgents(refresh);
-      setAgents(list);
-    } finally {
+
+    let finished = false;
+    const es = new EventSource(`/api/agents/stream${refresh ? '?refresh=1' : ''}`);
+    agentStreamRef.current = es;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      es.close();
+      if (agentStreamRef.current === es) agentStreamRef.current = null;
       setRefreshingAgents(false);
-    }
+    };
+
+    es.addEventListener('init', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as { agents?: AgentInfo[] };
+        if (Array.isArray(data.agents)) setAgents(data.agents);
+      } catch {
+        /* ignore */
+      }
+    });
+
+    es.addEventListener('agent', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as { agent?: AgentInfo };
+        const updated = data.agent;
+        if (!updated) return;
+        setAgents((prev) => {
+          const idx = prev.findIndex((a) => a.id === updated.id);
+          if (idx === -1) return [...prev, updated];
+          const next = [...prev];
+          next[idx] = updated;
+          return next;
+        });
+      } catch {
+        /* ignore */
+      }
+    });
+
+    es.addEventListener('done', () => {
+      finish();
+    });
+
+    es.onerror = () => {
+      if (finished) return;
+      finish();
+      // Fallback to standard JSON endpoint if SSE fails (e.g. older backend before restart)
+      void api
+        .getAgents(refresh)
+        .then(({ agents: list }) => setAgents(list))
+        .catch(() => undefined);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      agentStreamRef.current?.close();
+      agentStreamRef.current = null;
+    };
   }, []);
 
   useEffect(() => {

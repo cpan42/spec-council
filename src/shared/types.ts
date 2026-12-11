@@ -11,6 +11,8 @@ export interface AgentInfo {
   name: string;
   binary: string;
   installed: boolean;
+  /** True while the backend is still probing this CLI binary / fetching its model catalog */
+  detecting?: boolean;
   version?: string;
   binaryPath?: string;
   supportsDynamicModels: boolean;

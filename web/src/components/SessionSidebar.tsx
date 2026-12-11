@@ -5,6 +5,7 @@ import {
   Columns2,
   FolderGit2,
   FolderOpen,
+  Loader2,
   MessageSquare,
   Moon,
   Plus,
@@ -403,16 +404,35 @@ export function SessionSidebar({
           </button>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
-          {agents.map((a) => (
-            <div
-              key={a.id}
-              className="flex items-center gap-1.5 rounded border border-zinc-800/80 bg-zinc-950/60 px-2 py-1 text-[11px]"
-              title={a.installed ? `${a.binaryPath} (${a.version ?? 'ok'})` : a.error || 'Not installed'}
-            >
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.installed ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
-              <span className={`truncate ${a.installed ? 'text-zinc-200' : 'text-zinc-500'}`}>{a.binary}</span>
+          {agents.length === 0 && refreshingAgents ? (
+            <div className="col-span-2 flex items-center justify-center gap-1.5 py-2 text-[11px] text-zinc-500">
+              <Loader2 className="h-3 w-3 animate-spin text-indigo-400" />
+              <span>Detecting CLIs…</span>
             </div>
-          ))}
+          ) : (
+            agents.map((a) => (
+              <div
+                key={a.id}
+                className="flex items-center gap-1.5 rounded border border-zinc-800/80 bg-zinc-950/60 px-2 py-1 text-[11px]"
+                title={
+                  a.detecting
+                    ? `Detecting ${a.name}…`
+                    : a.installed
+                      ? `${a.binaryPath} (${a.version ?? 'ok'})`
+                      : a.error || 'Not installed'
+                }
+              >
+                {a.detecting ? (
+                  <Loader2 className="h-2.5 w-2.5 shrink-0 animate-spin text-indigo-400" />
+                ) : (
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.installed ? 'bg-emerald-400' : 'bg-zinc-600'}`}
+                  />
+                )}
+                <span className={`truncate ${a.installed ? 'text-zinc-200' : 'text-zinc-500'}`}>{a.binary}</span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
