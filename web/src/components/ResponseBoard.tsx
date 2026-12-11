@@ -442,7 +442,9 @@ function MemberCard({
             <span className="break-words">{response.error}</span>
           </div>
         )}
-        <MarkdownView content={response?.content ?? ''} />
+        {(response?.content.trim() || (status !== 'error' && status !== 'cancelled')) && (
+          <MarkdownView content={response?.content ?? ''} />
+        )}
       </div>
     </div>
   );

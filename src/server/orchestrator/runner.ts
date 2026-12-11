@@ -481,6 +481,89 @@ export class CouncilOrchestrator {
     return true;
   }
 
+  async deleteLeaderReview(sessionId: string, reviewId: string): Promise<boolean> {
+    const session = await this.getSession(sessionId);
+    if (!session) throw new Error(`Session not found: ${sessionId}`);
+    const idx = session.leaderReviews.findIndex((r) => r.id === reviewId);
+    if (idx === -1) return false;
+
+    // Abort any running turns for this review
+    const prefix = `leader:${sessionId}:${reviewId}:`;
+    for (const [key, ac] of this.activeRuns.entries()) {
+      if (key.startsWith(prefix)) {
+        ac.abort();
+        this.activeRuns.delete(key);
+      }
+    }
+
+    session.leaderReviews.splice(idx, 1);
+    this.emit(sessionId, { type: 'leader_review_deleted', reviewId });
+    this.scheduleSave(session, true);
+    return true;
+  }
+
+  async retryLeaderReview(sessionId: string, reviewId: string): Promise<LeaderTurn> {
+    const session = await this.getSession(sessionId);
+    if (!session) throw new Error(`Session not found: ${sessionId}`);
+    const review = session.leaderReviews.find((r) => r.id === reviewId);
+    if (!review) throw new Error(`Leader review not found: ${reviewId}`);
+
+    const lastLeaderTurn = [...review.turns].reverse().find((t) => t.role === 'leader');
+    if (!lastLeaderTurn) throw new Error('No leader turn to retry');
+
+    const turnIdx = review.turns.indexOf(lastLeaderTurn);
+    let prompt: string;
+    if (turnIdx === 0) {
+      // Retrying initial Judge Diff turn: rebuild full prompt using the same review settings
+      const includePartial = Boolean(review.participantManifest?.some((m) => m.partial));
+      const payload = buildJudgePrompt(session, {
+        includedRoundIds: review.includedRoundIds,
+        includedMemberIds: Object.values(review.proposalMapping),
+        blindMode: review.blindMode,
+        judgePrompt: review.judgePrompt,
+        includePartialResponses: includePartial,
+      });
+      review.proposalMapping = payload.proposalMapping;
+      review.participantManifest = payload.participantManifest;
+      review.leader.externalSessionId = undefined;
+      prompt = payload.fullPrompt;
+    } else {
+      // Retrying a follow-up turn: find the preceding user message
+      const prevUser = [...review.turns.slice(0, turnIdx)].reverse().find((t) => t.role === 'user');
+      if (!prevUser) throw new Error('Could not find preceding user prompt to retry');
+      prompt = review.leader.externalSessionId
+        ? prevUser.content
+        : `Context — your previous synthesis:\n\n${review.turns
+            .slice(0, turnIdx)
+            .filter((t) => t.role === 'leader' && t.content)
+            .map((t) => t.content)
+            .join('\n\n')}\n\n---\n\nUser follow-up:\n${prevUser.content}`;
+    }
+
+    lastLeaderTurn.content = '';
+    lastLeaderTurn.error = undefined;
+    lastLeaderTurn.activities = [];
+    lastLeaderTurn.status = 'queued';
+    lastLeaderTurn.finishedAt = undefined;
+    this.emit(sessionId, {
+      type: 'leader_text',
+      reviewId: review.id,
+      turnId: lastLeaderTurn.id,
+      mode: 'replace',
+      text: '',
+    });
+    this.emit(sessionId, {
+      type: 'leader_status',
+      reviewId: review.id,
+      turnId: lastLeaderTurn.id,
+      status: 'queued',
+    });
+    this.scheduleSave(session, true);
+
+    void this.executeLeaderTurn(session, review, lastLeaderTurn, prompt);
+    return lastLeaderTurn;
+  }
+
   private async executeLeaderTurn(
     session: CouncilSession,
     review: LeaderReview,

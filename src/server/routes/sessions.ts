@@ -127,6 +127,24 @@ export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: Js
     return c.json({ cancelled });
   });
 
+  app.delete('/sessions/:id/reviews/:reviewId', async (c) => {
+    try {
+      const deleted = await orchestrator.deleteLeaderReview(c.req.param('id'), c.req.param('reviewId'));
+      return c.json({ deleted });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.post('/sessions/:id/reviews/:reviewId/retry', async (c) => {
+    try {
+      const turn = await orchestrator.retryLeaderReview(c.req.param('id'), c.req.param('reviewId'));
+      return c.json({ turn });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
   app.post('/sessions/:id/export', async (c) => {
     try {
       const session = await orchestrator.getSession(c.req.param('id'));

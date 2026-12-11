@@ -114,6 +114,18 @@ export const api = {
       { method: 'POST' },
     ),
 
+  deleteLeaderReview: (sessionId: string, reviewId: string) =>
+    request<{ deleted: boolean }>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/reviews/${encodeURIComponent(reviewId)}`,
+      { method: 'DELETE' },
+    ),
+
+  retryLeaderReview: (sessionId: string, reviewId: string) =>
+    request<{ turn: LeaderTurn }>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/reviews/${encodeURIComponent(reviewId)}/retry`,
+      { method: 'POST' },
+    ),
+
   exportDesign: (
     sessionId: string,
     payload: {

@@ -154,7 +154,23 @@ describe('Spec Council API & Orchestrator integration', () => {
     expect(codex.calls).toHaveLength(2);
     expect(codex.calls[1].resumeSessionId).toBeTruthy();
 
-    // 6. Export multi-file bundle (design.md + separate proposals/*.md) into a dedicated spec-council folder
+    // 6. Retry & Delete a Leader review
+    const secondRevId = afterJudge!.leaderReviews[1].id;
+    const retryRevRes = await app.request(`/api/sessions/${created.id}/reviews/${secondRevId}/retry`, {
+      method: 'POST',
+    });
+    expect(retryRevRes.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(agy.calls).toHaveLength(2);
+
+    const delRevRes = await app.request(`/api/sessions/${created.id}/reviews/${secondRevId}`, {
+      method: 'DELETE',
+    });
+    expect(delRevRes.status).toBe(200);
+    const afterDel = await orchestrator.getSession(created.id);
+    expect(afterDel?.leaderReviews).toHaveLength(1);
+
+    // 7. Export multi-file bundle (design.md + separate proposals/*.md) into a dedicated spec-council folder
     const exportRes = await app.request(`/api/sessions/${created.id}/export`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

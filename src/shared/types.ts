@@ -176,6 +176,10 @@ export type StreamEvent =
       review: LeaderReview;
     }
   | {
+      type: 'leader_review_deleted';
+      reviewId: string;
+    }
+  | {
       type: 'leader_turn_added';
       reviewId: string;
       turn: LeaderTurn;

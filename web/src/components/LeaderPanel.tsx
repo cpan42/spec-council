@@ -8,12 +8,14 @@ import {
   Eye,
   EyeOff,
   Maximize2,
+  RotateCcw,
   Scale,
   Send,
   ShieldAlert,
   ShieldCheck,
   Square,
   Terminal,
+  Trash2,
 } from 'lucide-react';
 import type { AgentInfo, CouncilSession, LeaderReview } from '@shared/types';
 import { api } from '../api/client';
@@ -374,7 +376,7 @@ function LeaderReviewCard({
           {lastTurn?.status && (
             <StatusBadge status={lastTurn.status} startedAt={lastTurn.startedAt} finishedAt={lastTurn.finishedAt} />
           )}
-          {isRunning && lastTurn && (
+          {isRunning && lastTurn ? (
             <button
               type="button"
               onClick={() => void api.cancelLeaderTurn(session.id, review.id, lastTurn.id)}
@@ -383,6 +385,15 @@ function LeaderReviewCard({
             >
               <Square className="h-3 w-3" />
             </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void api.retryLeaderReview(session.id, review.id)}
+              className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-200"
+              title="Retry this Leader review"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
           )}
           <button
             type="button"
@@ -390,6 +401,14 @@ function LeaderReviewCard({
             className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-indigo-500/50 hover:text-indigo-200"
           >
             <Download className="h-3 w-3" /> Export
+          </button>
+          <button
+            type="button"
+            onClick={() => void api.deleteLeaderReview(session.id, review.id)}
+            className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-400 hover:border-red-500/50 hover:text-red-300"
+            title="Delete this Leader review"
+          >
+            <Trash2 className="h-3 w-3" />
           </button>
         </div>
       </div>
@@ -461,7 +480,9 @@ function LeaderReviewCard({
                     <span>{turn.error}</span>
                   </div>
                 )}
-                <MarkdownView content={turn.content} />
+                {(turn.content.trim() || (turn.status !== 'error' && turn.status !== 'cancelled')) && (
+                  <MarkdownView content={turn.content} />
+                )}
               </div>
             )}
           </div>

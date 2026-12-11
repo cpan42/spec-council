@@ -90,6 +90,13 @@ function applyStreamEvent(prev: CouncilSession | null, evt: StreamEvent): Counci
       return { ...prev, leaderReviews: [...prev.leaderReviews, evt.review], updatedAt: Date.now() };
     }
 
+    case 'leader_review_deleted':
+      return {
+        ...prev,
+        leaderReviews: prev.leaderReviews.filter((r) => r.id !== evt.reviewId),
+        updatedAt: Date.now(),
+      };
+
     case 'leader_turn_added':
       return {
         ...prev,
@@ -220,6 +227,7 @@ export function useSessionStream(
         if (
           evt.type === 'round_created' ||
           evt.type === 'leader_review_created' ||
+          evt.type === 'leader_review_deleted' ||
           (evt.type === 'member_status' && (evt.status === 'done' || evt.status === 'error'))
         ) {
           onMetaChange?.();
