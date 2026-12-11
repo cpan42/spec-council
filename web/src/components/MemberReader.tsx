@@ -17,6 +17,7 @@ import {
 import type { CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
 import { api } from '../api/client';
 import { MarkdownView } from './MarkdownView';
+import { PromptDisplay } from './PromptDisplay';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
 interface MemberReaderProps {
@@ -256,7 +257,9 @@ function RoundSection({
           </span>
           <StatusBadge status={response.status} startedAt={response.startedAt} finishedAt={response.finishedAt} />
         </div>
-        <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-zinc-200">{round.prompt}</p>
+        <div className="mt-1">
+          <PromptDisplay prompt={round.prompt} />
+        </div>
       </div>
 
       {/* Collapsible tool activity bar */}

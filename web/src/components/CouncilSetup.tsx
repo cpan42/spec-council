@@ -1,14 +1,39 @@
-import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, FolderGit2, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  FolderGit2,
+  Maximize2,
+  Minimize2,
+  Paperclip,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { AgentInfo, CouncilSession } from '@shared/types';
 import { api, type WorkspaceInspectResult } from '../api/client';
 import { AgentPicker, type SelectedAgentMember } from './AgentPicker';
+import { formatByteSize } from './PromptDisplay';
 
 interface CouncilSetupProps {
   agents: AgentInfo[];
   defaultWorkspacePath: string;
   onSessionCreated: (session: CouncilSession) => void;
 }
+
+interface AttachedFile {
+  id: string;
+  name: string;
+  size: number;
+  lines: number;
+  content: string;
+}
+
+const MAX_ATTACH_BYTES = 512 * 1024; // 512 KB per file soft cap to protect CLI context budgets
 
 const PROMPT_TEMPLATES = [
   {
@@ -23,6 +48,22 @@ const PROMPT_TEMPLATES = [
     name: 'Migration / Refactor',
     body: `Design a safe, incremental migration plan for:\n\n[Describe target refactor/migration]\n\nCover: blast radius in the current codebase, step-by-step rollout order, backward compatibility, rollback strategy, and verification checks.`,
   },
+  {
+    name: 'Deep Research',
+    body: `Research the following topic thoroughly and provide a structured, evidence-backed briefing:\n\n## Topic\n[Topic / Technology / Competitor landscape]\n\n## Focus Areas\n1. Current state of the art & key players / open-source projects\n2. Core technical or product trade-offs (comparison matrix)\n3. Hidden pitfalls, counter-arguments, and blind spots\n4. Concrete actionable recommendations`,
+  },
+  {
+    name: 'Idea Brainstorming',
+    body: `Brainstorm high-leverage ideas for:\n\n[Goal / Product / Problem space]\n\nPlease propose:\n- 3–5 distinct directions (including at least 1 non-obvious / contrarian idea)\n- Target user & concrete value proposition for each\n- Key risks, validation experiments, and which 1–2 ideas to prioritize first`,
+  },
+  {
+    name: 'Code / Security Audit',
+    body: `Perform a thorough read-only audit of [subsystem / module / recent changes] in this repository.\n\nFocus on:\n1. Correctness bugs, race conditions, and edge cases\n2. Security, permission, or data-integrity vulnerabilities\n3. Performance bottlenecks or resource leaks\n4. Prioritized remediation plan with exact file references`,
+  },
+  {
+    name: 'General Q&A',
+    body: `[Ask any technical, product, or general question — compare answers across multiple models side-by-side and synthesize with a Leader]`,
+  },
 ];
 
 export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }: CouncilSetupProps) {
@@ -30,14 +71,29 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
   const [wsInfo, setWsInfo] = useState<WorkspaceInspectResult | null>(null);
   const [selectedMembers, setSelectedMembers] = useState<SelectedAgentMember[]>([]);
   const [prompt, setPrompt] = useState('');
+  const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
+  const [previewFileId, setPreviewFileId] = useState<string | null>(null);
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (defaultWorkspacePath && !workspacePath) {
       setWorkspacePath(defaultWorkspacePath);
     }
   }, [defaultWorkspacePath]);
+
+  useEffect(() => {
+    if (!composerExpanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setComposerExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [composerExpanded]);
 
   // Inspect workspace path on change (debounced)
   useEffect(() => {
@@ -55,23 +111,97 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
     return () => clearTimeout(t);
   }, [workspacePath]);
 
+  const importFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    const next: AttachedFile[] = [];
+    const warnings: string[] = [];
+
+    for (const file of files) {
+      if (file.size > MAX_ATTACH_BYTES) {
+        warnings.push(`"${file.name}" exceeds 512 KB (${formatByteSize(file.size)}) and was skipped.`);
+        continue;
+      }
+      try {
+        const text = await file.text();
+        // Quick binary check (NUL byte)
+        if (text.includes('\u0000')) {
+          warnings.push(`"${file.name}" appears to be a binary file and was skipped.`);
+          continue;
+        }
+        next.push({
+          id: `${file.name}:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          size: file.size,
+          lines: text ? text.split('\n').length : 0,
+          content: text,
+        });
+      } catch {
+        warnings.push(`Failed to read "${file.name}".`);
+      }
+    }
+
+    if (next.length > 0) {
+      setAttachedFiles((prev) => [...prev, ...next]);
+    }
+    if (warnings.length > 0) {
+      setError(warnings.join(' '));
+    } else {
+      setError(null);
+    }
+  };
+
+  const removeAttachedFile = (id: string) => {
+    setAttachedFiles((prev) => prev.filter((f) => f.id !== id));
+    if (previewFileId === id) setPreviewFileId(null);
+  };
+
+  const buildDispatchedPrompt = () => {
+    const trimmedPrompt = prompt.trim();
+    if (attachedFiles.length === 0) return trimmedPrompt;
+    const filesBlock = attachedFiles
+      .map((f) => `<attached_file name="${f.name}">\n${f.content}\n</attached_file>`)
+      .join('\n\n');
+    return [trimmedPrompt, filesBlock].filter(Boolean).join('\n\n');
+  };
+
+  const canSubmit =
+    !submitting &&
+    selectedMembers.length > 0 &&
+    Boolean(prompt.trim() || attachedFiles.length > 0) &&
+    wsInfo?.exists !== false;
+
   const handleSubmit = async () => {
     if (!workspacePath.trim()) return setError('Please enter a local workspace path.');
     if (selectedMembers.length === 0) return setError('Select at least one Agent × Model member.');
-    if (!prompt.trim()) return setError('Enter your Tech Design question or prompt.');
+    if (!prompt.trim() && attachedFiles.length === 0) {
+      return setError('Enter a prompt or attach at least one reference file.');
+    }
 
     setSubmitting(true);
     setError(null);
     try {
+      const initialPrompt = buildDispatchedPrompt();
+      const firstLine = prompt
+        .trim()
+        .split('\n')
+        .map((l) => l.replace(/^#+\s*/, '').trim())
+        .find(Boolean);
+      const title =
+        firstLine?.slice(0, 80) ||
+        (attachedFiles.length > 0 ? `Review: ${attachedFiles.map((f) => f.name).join(', ')}`.slice(0, 80) : undefined);
+
       const { session } = await api.createSession({
+        title,
         workspacePath: workspacePath.trim(),
         members: selectedMembers.map((m) => ({
           agentId: m.agentId,
           model: m.model,
           label: m.label,
         })),
-        initialPrompt: prompt.trim(),
+        initialPrompt,
       });
+      setComposerExpanded(false);
       onSessionCreated(session);
     } catch (err) {
       setError((err as Error).message);
@@ -80,16 +210,237 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
     }
   };
 
+  const renderComposerContent = (expanded: boolean) => {
+    const previewFile = attachedFiles.find((f) => f.id === previewFileId) ?? null;
+
+    return (
+      <div
+        className={`flex flex-col gap-3 ${expanded ? 'h-full' : ''}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+          setDragOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (e.dataTransfer.files?.length) {
+            void importFiles(e.dataTransfer.files);
+          }
+        }}
+      >
+        {/* Header + actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-semibold text-zinc-100">3. Prompt &amp; Context</label>
+            {attachedFiles.length > 0 && (
+              <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                {attachedFiles.length} file{attachedFiles.length > 1 ? 's' : ''} attached
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-indigo-500/60 hover:text-indigo-200"
+              title="Import local text/markdown/code files as collapsed context references (or drag & drop)"
+            >
+              <Paperclip className="h-3.5 w-3.5 text-indigo-400" />
+              Import File
+            </button>
+            <button
+              type="button"
+              onClick={() => setComposerExpanded(!expanded)}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+              title={expanded ? 'Exit expanded editor (Esc)' : 'Expand to full-screen editor'}
+            >
+              {expanded ? (
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  Minimize
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  Expand
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Templates strip */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
+            <Sparkles className="h-3 w-3" /> Templates:
+          </span>
+          {PROMPT_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.name}
+              type="button"
+              onClick={() => setPrompt((prev) => (prev.trim() ? `${prev}\n\n${tpl.body}` : tpl.body))}
+              className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+            >
+              {tpl.name}
+            </button>
+          ))}
+        </div>
+
+        {/* Attached reference files (collapsed by default so they never clutter the editor) */}
+        {attachedFiles.length > 0 && (
+          <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {attachedFiles.map((f) => {
+                const isPreviewing = previewFileId === f.id;
+                return (
+                  <div
+                    key={f.id}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition ${
+                      isPreviewing
+                        ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200'
+                        : 'border-zinc-700/80 bg-zinc-900 text-zinc-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPreviewFileId(isPreviewing ? null : f.id)}
+                      className="inline-flex items-center gap-1 text-left"
+                      title={`Click to ${isPreviewing ? 'collapse' : 'preview'} ${f.name}`}
+                    >
+                      {isPreviewing ? (
+                        <ChevronDown className="h-3 w-3 opacity-70" />
+                      ) : (
+                        <ChevronRight className="h-3 w-3 opacity-70" />
+                      )}
+                      <FileText className="h-3.5 w-3.5 text-indigo-400" />
+                      <span className="max-w-[180px] truncate font-mono text-[11px]">{f.name}</span>
+                      <span className="font-mono text-[10px] text-zinc-500">
+                        {formatByteSize(f.size)} · {f.lines}L
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachedFile(f.id)}
+                      className="ml-0.5 rounded p-0.5 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-100"
+                      title={`Remove ${f.name}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {previewFile && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                  <span className="font-mono text-zinc-400">{previewFile.name} (preview)</span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFileId(null)}
+                    className="text-zinc-400 hover:text-zinc-200"
+                  >
+                    Collapse
+                  </button>
+                </div>
+                <pre className="max-h-48 overflow-auto rounded border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-[11px] leading-relaxed text-zinc-300">
+                  {previewFile.content}
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Textarea */}
+        <div
+          className={`relative flex flex-col ${expanded ? 'min-h-0 flex-1' : ''} ${
+            dragOver ? 'rounded-lg ring-2 ring-indigo-500/70' : ''
+          }`}
+        >
+          <textarea
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void handleSubmit();
+              }
+            }}
+            rows={expanded ? undefined : 11}
+            placeholder="Write your Tech Design question, research topic, brainstorming brief, or general Q&A prompt… (You can also drag & drop or click Import File to attach reference documents)"
+            className={`w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3.5 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none ${
+              expanded ? 'h-full flex-1 resize-none' : 'min-h-[260px] resize-y'
+            }`}
+          />
+          {dragOver && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-indigo-950/60 backdrop-blur-[1px]">
+              <span className="inline-flex items-center gap-2 rounded-lg border border-indigo-400/50 bg-zinc-950/90 px-4 py-2 text-xs font-medium text-indigo-200">
+                <Paperclip className="h-4 w-4" />
+                Drop files here to attach as collapsed context references
+              </span>
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-zinc-500">
+            Dispatching to <strong className="text-zinc-300">{selectedMembers.length}</strong> member(s) in parallel
+            {prompt.trim() && (
+              <span className="ml-2 font-mono text-[11px] text-zinc-500">
+                · {prompt.trim().length.toLocaleString()} chars
+              </span>
+            )}{' '}
+            · <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">⌘↵</kbd> to send
+          </span>
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => void handleSubmit()}
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Send className="h-4 w-4" />
+            {submitting ? 'Convening…' : 'Convene Council'}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8">
+      {/* Hidden shared file picker */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) {
+            void importFiles(e.target.files);
+          }
+          e.target.value = '';
+        }}
+      />
+
       <div>
         <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
           <ShieldCheck className="h-3.5 w-3.5" />
           Zero Extra API Keys · Native Read-Only Isolation
         </div>
-        <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-100">Convene a Tech Design Council</h2>
+        <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-100">Convene a Spec Council</h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Run multiple local Coding Agents in parallel over your real repository, compare blind spots, and synthesize a unified design with Leader Diff.
+          Run multiple local Coding Agents in parallel for Tech Design, deep research, brainstorming, or multi-model Q&amp;A — compare blind spots and synthesize with Leader Diff.
         </p>
       </div>
 
@@ -97,7 +448,7 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
       <section className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
         <label className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
           <FolderGit2 className="h-4 w-4 text-indigo-400" />
-          1. Target Local Repository
+          1. Target Local Directory / Repository
         </label>
         <input
           value={workspacePath}
@@ -143,68 +494,29 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
           selected={selectedMembers}
           onChange={setSelectedMembers}
           title="2. Select Council Members (Agent × Model)"
-          subtitle="Pick any combination of local CLI agents. You can add the same agent multiple times with different models (e.g. OpenCode with DeepSeek, Kimi, GLM)."
+          subtitle="Pick any combination of local CLI agents. You can add the same agent multiple times with different models (e.g. OpenCode with DeepSeek, Kimi, GLM, or Cursor with Claude, GPT, Gemini)."
         />
       </section>
 
       {/* 3. Prompt composer */}
-      <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="text-sm font-semibold text-zinc-100">3. Tech Design Question</label>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
-              <Sparkles className="h-3 w-3" /> Templates:
-            </span>
-            {PROMPT_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.name}
-                type="button"
-                onClick={() => setPrompt((prev) => (prev.trim() ? `${prev}\n\n${tpl.body}` : tpl.body))}
-                className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-indigo-500/60 hover:text-indigo-200"
-              >
-                {tpl.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-              e.preventDefault();
-              void handleSubmit();
-            }
-          }}
-          rows={7}
-          placeholder="Describe the architecture problem, requirements, constraints, or specific files/subsystems to analyze…"
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
-        />
-
-        {error && (
-          <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {error}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-zinc-500">
-            Dispatching to <strong className="text-zinc-300">{selectedMembers.length}</strong> member(s) in parallel ·{' '}
-            <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">⌘↵</kbd> to send
-          </span>
-          <button
-            type="button"
-            disabled={submitting || selectedMembers.length === 0 || !prompt.trim() || wsInfo?.exists === false}
-            onClick={() => void handleSubmit()}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Send className="h-4 w-4" />
-            {submitting ? 'Convening…' : 'Convene Council'}
-          </button>
-        </div>
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+        {renderComposerContent(false)}
       </section>
+
+      {/* Expanded fullscreen modal composer */}
+      {composerExpanded && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={() => setComposerExpanded(false)}
+        >
+          <div
+            className="flex h-[88vh] w-full max-w-5xl flex-col rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderComposerContent(true)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

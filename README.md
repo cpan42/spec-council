@@ -16,13 +16,25 @@ In the AI coding era, writing code is cheap — **catching architectural blind s
 
 Before starting a complex Tech Design, RFC, or risky refactor, many senior engineers manually open 4–6 terminals (`claude`, `codex`, `agy`, and multiple `opencode` sessions running DeepSeek / GLM / Kimi / MiniMax), paste the same prompt into every window, repeat follow-ups, and manually diff thousands of words of Markdown.
 
-**Spec Council** replaces terminal sprawl with a focused, local-first web workbench (`http://localhost:3000`) that **stops cleanly at Tech Design sign-off** — never modifying your code or creating Git merge conflicts.
+**Spec Council** replaces terminal sprawl with a focused, local-first web workbench (`http://localhost:3000`) that **stops cleanly at design & synthesis** — never modifying your code or creating Git merge conflicts.
 
 ```mermaid
 %%{init: {'flowchart': {'rankSpacing': 22, 'padding': 8}}}%%
 flowchart LR
     A["1. Repo &<br/>Roster"] --> B["2. Read-Only<br/>Explore"] --> C["3. Follow-up<br/>Rounds"] --> D["4. Blind<br/>Leader Diff"] --> E["5. Export<br/>design.md"]
 ```
+
+---
+
+## Use Cases
+
+While built with complex **Tech Design / RFC** reviews in mind, Spec Council works anywhere you want **multiple models thinking independently, challenging each other's blind spots, and synthesizing one strong answer** — all powered by your existing local CLI subscriptions:
+
+- **Tech Design, RFC & Architecture Reviews**: Point multiple coding agents at a real codebase in read-only mode to compare architecture options, hidden couplings, data models, and migration/rollback risks before writing code.
+- **Topic & Competitor Deep Research**: Dispatch multiple agents in parallel to research an open-source ecosystem, framework comparison, or technical domain — cross-checking live sources and exposing single-model hallucinations or outdated knowledge.
+- **Idea Brainstorming & Product Strategy**: Generate diverse, non-obvious product or engineering ideas across distinct model families (Claude, GPT, Gemini, Grok, DeepSeek, Kimi, GLM), then have a blind Leader cluster, critique, and prioritize the best directions.
+- **Read-Only Code, Security & Performance Audits**: Run parallel read-only audits over sensitive modules or PR diffs to catch concurrency bugs, permission gaps, and edge cases that any single model misses.
+- **General Multi-Model Q&A (Local ChatGPT-Style Workbench)**: Use Spec Council as a clean, local-first multi-model Q&A workspace — ask any question, attach reference documents (`Import File` or drag & drop), compare answers side-by-side, run follow-ups, and synthesize with a Leader without paying for extra API keys.
 
 ---
 
@@ -54,6 +66,7 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
   - Structured 6-section verdict: **Executive Verdict · Consensus · Design Diff Matrix & Unresolved Dissent · Unique Blind Spots & Kill Criteria · Synthesized Recommended Design · Human Decision Questions**.
   - Degraded/partial response guard prevents failed or cancelled drafts from silently polluting consensus.
 - **Served-Model Verification**: Displays the actual model returned by the CLI runtime and warns if silent model fallback occurs.
+- **Rich Prompt Composer with File Import & Templates**: Expandable full-screen editor, built-in templates (Tech Design, Deep Research, Brainstorming, Code Audit, General Q&A), and drag-and-drop / `Import File` support that attaches reference files as collapsed chips without cluttering your prompt.
 - **Clean Multi-File Export & Local Persistence**:
   - Exports into a dedicated timestamped folder (`spec-council/YYYYMMDD-HHmmss/`) containing a clean `design.md` (with optional ADR Decision Record) plus one standalone Markdown file per member under `proposals/`.
   - All sessions persist locally in `~/.spec-council/sessions/` with distinct bookmarkable URLs (`/sessions/<id>/rounds`, `/sessions/<id>/leader`).

@@ -18,6 +18,7 @@ import {
 import type { CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
 import { api } from '../api/client';
 import { MarkdownView } from './MarkdownView';
+import { PromptDisplay } from './PromptDisplay';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
 interface ResponseBoardProps {
@@ -188,7 +189,9 @@ export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
         <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
           Round #{round.index} Prompt ({round.kind})
         </div>
-        <p className="mt-0.5 whitespace-pre-wrap text-xs text-zinc-200 line-clamp-3">{round.prompt}</p>
+        <div className="mt-0.5">
+          <PromptDisplay prompt={round.prompt} compact />
+        </div>
       </div>
 
       {/* Responses area */}

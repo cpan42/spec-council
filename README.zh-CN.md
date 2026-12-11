@@ -16,13 +16,25 @@
 
 做复杂 Tech Design、RFC 或高风险重构时，很多资深工程师不得不手开 4~6 个终端（`claude`、`codex`、`agy`，以及多开几个 `opencode` 分别跑 DeepSeek / GLM / Kimi / MiniMax），把同一段问题反复复制粘贴，追问时逐个窗口再操作一遍，最后对着几万字 Markdown 人工肉眼对比汇总。
 
-**Spec Council** 把这套工作流收拢进一个极简的本地 Web 工作台（`http://localhost:3000`），并**明确止步于 Tech Design 定稿导出 `design.md`**——绝不修改你的业务代码，也不卷入多 Agent 写代码合并冲突。
+**Spec Council** 把这套工作流收拢进一个极简的本地 Web 工作台（`http://localhost:3000`），并**明确止步于方案定稿与汇总导出**——绝不修改你的业务代码，也不卷入多 Agent 写代码合并冲突。
 
 ```mermaid
 %%{init: {'flowchart': {'rankSpacing': 22, 'padding': 8}}}%%
 flowchart LR
     A["1. 选仓库与<br/>阵容"] --> B["2. 并行只读<br/>探索"] --> C["3. 多轮追问<br/>续接"] --> D["4. Leader<br/>匿名盲审"] --> E["5. 导出<br/>design.md"]
 ```
+
+---
+
+## 典型应用场景（Use Cases）
+
+除了最核心的 **Tech Design / RFC 架构评审**，只要你需要**多个模型独立思考、互相挑刺找盲点、再由 Leader 综合裁决**，Spec Council 都能直接用起来——且全程复用本机 CLI 订阅，零额外 API Key：
+
+- **Tech Design / RFC 与架构评审**：在真实代码库上并行只读探索，横评多种架构方案、隐藏耦合、数据模型及迁移/回滚风险，动工前把坑提前暴露出来。
+- **专题与竞品深度调研（Deep Research）**：让多个 Agent 并行联网或读库调研某项新技术、开源竞品或行业方案，通过 Leader 交叉核验事实来源，快速识别单一模型的幻觉或过时信息。
+- **创意发散与产品头脑风暴（Idea Brainstorming）**：同时调动不同模型家族（Claude、GPT、Gemini、Grok、DeepSeek、Kimi、GLM）独立发散创意，再让匿名 Leader 去重聚类、犀利挑刺可行性并排出优先级。
+- **只读代码 / 安全 / 性能体检**：对核心模块或关键改动发起多模型并行只读审计，抓出单个模型容易漏掉的并发竞争、权限漏洞与边界条件 Bug。
+- **通用多模型问答（本地版多模型 ChatGPT 工作台）**：直接当成清爽的本地多模型问答页面使用——支持随时提问、拖拽或导入参考文件（`Import File`）、并排对比答案、多轮追问以及一键汇总，无需单独购买各类聚合网站会员或 API Key。
 
 ---
 
@@ -54,6 +66,7 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
   - 6 段结构化评判契约：**核心结论 · 共识点 · 方案异同对比矩阵与未决分歧 · 独有风险/盲点与否决条件（Kill Criteria）· 融合推荐方案 · 待人类拍板清单（Human Decision Questions）**；
   - 残缺/报错提案默认隔离，显式勾选纳入时自动注入 `[DEGRADED / PARTIAL]` 警示，杜绝将缺席误读为共识。
 - **实际服务模型（`servedModel`）核验**：自动透出 `default` 解析后的真实模型名，若 CLI 发生静默模型替换则卡片自动黄标预警。
+- **沉浸式 Prompt 编辑器 & 参考文件导入**：支持放大为全屏编辑器、内置多场景模板（Tech Design / Deep Research / 创意发散 / 代码审计 / 通用问答），并支持 `Import File` 或直接拖拽任意文本/代码/文档作为折叠引用附件，既保留完整上下文又不撑乱输入框。
 - **清爽的多文件文件夹导出 + 本地持久化**：
   - 一键导出到独立时间戳目录（`spec-council/YYYYMMDD-HHmmss/`），主文件 `design.md` 保持精炼（含可选 ADR 决策记录），每位成员的原始方案单独落在 `proposals/*.md` 并通过相对链接关联；
   - 所有会话以原子 JSON 持久化在 `~/.spec-council/sessions/`，每个会话与视图拥有独立 URL（`/sessions/<id>/rounds`、`/sessions/<id>/leader`），支持刷新不丢状态与 `⌘ + 点击` 多标签并行打开。
