@@ -39,20 +39,6 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
     }
   }, [defaultWorkspacePath]);
 
-  // Pre-select installed CLIs (up to 3) once detected so user can start in one click
-  useEffect(() => {
-    if (selectedMembers.length > 0) return;
-    const installed = agents.filter((a) => a.installed);
-    if (installed.length === 0) return;
-    const initial: SelectedAgentMember[] = installed.slice(0, 3).map((a) => ({
-      key: `init:${a.id}:default`,
-      agentId: a.id,
-      model: a.defaultModel || 'default',
-      label: `${a.name} · default`,
-    }));
-    setSelectedMembers(initial);
-  }, [agents]);
-
   // Inspect workspace path on change (debounced)
   useEffect(() => {
     const trimmed = workspacePath.trim();
@@ -95,7 +81,7 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8">
       <div>
         <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
           <ShieldCheck className="h-3.5 w-3.5" />

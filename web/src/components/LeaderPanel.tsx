@@ -52,21 +52,6 @@ export function LeaderLauncher({
     if (defaultJudgePrompt && !judgePrompt) setJudgePrompt(defaultJudgePrompt);
   }, [defaultJudgePrompt]);
 
-  useEffect(() => {
-    if (selectedLeaders.length > 0) return;
-    const installed = agents.filter((a) => a.installed);
-    if (installed.length === 0) return;
-    const first = installed[0];
-    setSelectedLeaders([
-      {
-        key: `leader-init:${first.id}`,
-        agentId: first.id,
-        model: first.defaultModel || 'default',
-        label: `${first.name} · default`,
-      },
-    ]);
-  }, [agents]);
-
   const completedMembersCount = session.members.filter((m) =>
     session.rounds.some((r) => r.responses[m.id]?.status === 'done' && r.responses[m.id]?.content.trim()),
   ).length;
@@ -106,7 +91,7 @@ export function LeaderLauncher({
 
   return (
     <div className="h-full overflow-y-auto px-6 py-8">
-      <div className="mx-auto max-w-4xl space-y-5">
+      <div className="mx-auto max-w-5xl space-y-5">
         <div>
           <h3 className="flex items-center gap-2 text-lg font-semibold text-zinc-100">
             <Scale className="h-5 w-5 text-indigo-400" />
