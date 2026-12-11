@@ -47,10 +47,17 @@ export function LeaderLauncher({
   const [selectedLeaders, setSelectedLeaders] = useState<SelectedAgentMember[]>([]);
   const [blindMode, setBlindMode] = useState(true);
   const [includePartialResponses, setIncludePartialResponses] = useState(false);
-  const [judgePrompt, setJudgePrompt] = useState('');
+  const [judgePrompt, setJudgePrompt] = useState(defaultJudgePrompt);
+  const [promptTouched, setPromptTouched] = useState(false);
   const [promptExpanded, setPromptExpanded] = useState(false);
   const [runningJudge, setRunningJudge] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (defaultJudgePrompt && !promptTouched) {
+      setJudgePrompt(defaultJudgePrompt);
+    }
+  }, [defaultJudgePrompt, promptTouched]);
 
   useEffect(() => {
     if (!promptExpanded) return;
@@ -78,6 +85,12 @@ export function LeaderLauncher({
   const eligibleMembersCount = includePartialResponses
     ? completedMembersCount + partialMembersCount
     : completedMembersCount;
+
+  const attachedImageCount = session.rounds.reduce((sum, r) => sum + (r.images?.length ?? 0), 0);
+  const blindPreviewLabels = Array.from({ length: Math.min(eligibleMembersCount, 3) }, (_, i) =>
+    String.fromCharCode(65 + i),
+  ).join('/');
+  const isPromptModified = Boolean(defaultJudgePrompt && judgePrompt.trim() !== defaultJudgePrompt.trim());
 
   const handleRunJudge = async () => {
     if (selectedLeaders.length === 0) return setError('Select at least one Leader LLM.');
@@ -149,13 +162,10 @@ export function LeaderLauncher({
               )}
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium text-zinc-200">Leader Review Prompt</span>
-                  <span className="rounded-full border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-400">
-                    Optional
-                  </span>
                   {judgePrompt.trim() && (
                     <span className="font-mono text-[10px] text-zinc-500">
                       {judgePrompt.trim().length.toLocaleString()} chars
@@ -163,20 +173,27 @@ export function LeaderLauncher({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {defaultJudgePrompt && judgePrompt.trim() !== defaultJudgePrompt.trim() && (
+                  {isPromptModified && (
                     <button
                       type="button"
-                      onClick={() => setJudgePrompt(defaultJudgePrompt)}
+                      onClick={() => {
+                        setPromptTouched(false);
+                        setJudgePrompt(defaultJudgePrompt);
+                      }}
                       className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
-                      title="Fill with the default universal comparison rubric so you can customize it"
+                      title="Restore the default universal comparison prompt"
                     >
-                      Insert Default Rubric
+                      <RotateCcw className="h-3 w-3" />
+                      Reset Default
                     </button>
                   )}
                   {judgePrompt.trim() && (
                     <button
                       type="button"
-                      onClick={() => setJudgePrompt('')}
+                      onClick={() => {
+                        setPromptTouched(true);
+                        setJudgePrompt('');
+                      }}
                       className="rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200"
                     >
                       Clear
@@ -195,11 +212,74 @@ export function LeaderLauncher({
               </div>
               <textarea
                 value={judgePrompt}
-                onChange={(e) => setJudgePrompt(e.target.value)}
-                rows={4}
-                placeholder="Optional custom instructions for the Leader — leave empty to compare all responses, extract consensus & key differences, surface unique blind spots/risks, and synthesize the strongest unified answer…"
-                className="min-h-[104px] w-full resize-y rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+                onChange={(e) => {
+                  setPromptTouched(true);
+                  setJudgePrompt(e.target.value);
+                }}
+                rows={7}
+                placeholder="Write custom instructions for the Leader (if left empty, the default universal comparison prompt is used automatically)…"
+                className="min-h-[160px] w-full resize-y rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
               />
+
+              {/* Transparent visual pipeline showing exact prompt assembly sent to Leader via stdin */}
+              <div className="rounded-lg border border-zinc-800/90 bg-zinc-950/70 px-3 py-2.5">
+                <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <span>How the Leader Input Is Assembled (Auto-Sent via stdin)</span>
+                  {attachedImageCount > 0 && (
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono normal-case text-emerald-300">
+                      + {attachedImageCount} attached image{attachedImageCount > 1 ? 's' : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <div className="flex items-center gap-1.5 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-indigo-200">
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-indigo-500/30 font-mono text-[10px] font-bold">
+                      1
+                    </span>
+                    <div>
+                      <div className="font-medium leading-tight">Your Leader Prompt</div>
+                      <div className="text-[10px] text-indigo-300/75">
+                        {judgePrompt.trim() ? 'Edited above' : 'Default rubric fallback'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <span className="px-0.5 font-mono text-xs text-zinc-600">+</span>
+
+                  <div className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-zinc-300">
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400">
+                      2
+                    </span>
+                    <div>
+                      <div className="font-mono text-[11px] font-medium leading-tight text-zinc-200">
+                        # Problem &amp; Follow-Up Context
+                      </div>
+                      <div className="text-[10px] text-zinc-500">
+                        Auto-appended · {session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <span className="px-0.5 font-mono text-xs text-zinc-600">+</span>
+
+                  <div className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-zinc-300">
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400">
+                      3
+                    </span>
+                    <div>
+                      <div className="font-mono text-[11px] font-medium leading-tight text-zinc-200">
+                        # Competing Proposals ({eligibleMembersCount})
+                      </div>
+                      <div className="text-[10px] text-zinc-500">
+                        Auto-appended ·{' '}
+                        {blindMode
+                          ? `Shuffled Blind (${blindPreviewLabels ? `Proposal ${blindPreviewLabels}${eligibleMembersCount > 3 ? '/…' : ''}` : 'A/B'})`
+                          : 'Real agent/model names'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -252,19 +332,26 @@ export function LeaderLauncher({
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
-                {defaultJudgePrompt && judgePrompt.trim() !== defaultJudgePrompt.trim() && (
+                {isPromptModified && (
                   <button
                     type="button"
-                    onClick={() => setJudgePrompt(defaultJudgePrompt)}
+                    onClick={() => {
+                      setPromptTouched(false);
+                      setJudgePrompt(defaultJudgePrompt);
+                    }}
                     className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
                   >
-                    Insert Default Rubric
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Default
                   </button>
                 )}
                 {judgePrompt.trim() && (
                   <button
                     type="button"
-                    onClick={() => setJudgePrompt('')}
+                    onClick={() => {
+                      setPromptTouched(true);
+                      setJudgePrompt('');
+                    }}
                     className="rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200"
                   >
                     Clear
@@ -284,8 +371,11 @@ export function LeaderLauncher({
 
             <textarea
               value={judgePrompt}
-              onChange={(e) => setJudgePrompt(e.target.value)}
-              placeholder="Optional custom instructions for the Leader — leave empty to compare all responses, extract consensus & key differences, surface unique blind spots/risks, and synthesize the strongest unified answer…"
+              onChange={(e) => {
+                setPromptTouched(true);
+                setJudgePrompt(e.target.value);
+              }}
+              placeholder="Write custom instructions for the Leader (if left empty, the default universal comparison prompt is used automatically)…"
               className="min-h-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 p-3.5 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
             />
 
