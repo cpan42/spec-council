@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process';
-import { stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
@@ -62,6 +64,47 @@ export function createMetaRoutes(registry: AdapterRegistry, defaultWorkspacePath
       branch,
       dirtyCount,
     });
+  });
+
+  app.get('/workspace/browse', async (c) => {
+    const raw = (c.req.query('path') || '').trim();
+    const showHidden = c.req.query('hidden') === '1' || c.req.query('hidden') === 'true';
+    const home = os.homedir();
+    const candidate = raw ? expandHomePath(raw) : home;
+
+    let resolved = candidate;
+    try {
+      const s = await stat(resolved);
+      if (!s.isDirectory()) resolved = path.dirname(resolved);
+    } catch {
+      resolved = home;
+    }
+
+    try {
+      const dirents = await readdir(resolved, { withFileTypes: true });
+      const entries = dirents
+        .filter((d) => d.isDirectory())
+        .filter((d) => showHidden || !d.name.startsWith('.'))
+        .map((d) => {
+          const full = path.join(resolved, d.name);
+          return {
+            name: d.name,
+            path: full,
+            isGitRepo: existsSync(path.join(full, '.git')),
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      const parent = path.dirname(resolved);
+      return c.json({
+        path: resolved,
+        parent: parent !== resolved ? parent : null,
+        home,
+        entries,
+      });
+    } catch (err) {
+      return c.json({ error: `Cannot read directory: ${(err as Error).message}` }, 400);
+    }
   });
 
   return app;

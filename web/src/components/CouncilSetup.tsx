@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileText,
   FolderGit2,
+  FolderOpen,
   Maximize2,
   Minimize2,
   Paperclip,
@@ -17,6 +18,7 @@ import {
 import type { AgentInfo, CouncilSession } from '@shared/types';
 import { api, type WorkspaceInspectResult } from '../api/client';
 import { AgentPicker, type SelectedAgentMember } from './AgentPicker';
+import { FolderBrowserModal } from './FolderBrowserModal';
 import { formatByteSize } from './PromptDisplay';
 
 interface CouncilSetupProps {
@@ -67,8 +69,9 @@ const PROMPT_TEMPLATES = [
 ];
 
 export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }: CouncilSetupProps) {
-  const [workspacePath, setWorkspacePath] = useState(defaultWorkspacePath);
+  const [workspacePath, setWorkspacePath] = useState('');
   const [wsInfo, setWsInfo] = useState<WorkspaceInspectResult | null>(null);
+  const [showFolderBrowser, setShowFolderBrowser] = useState(false);
   const [selectedMembers, setSelectedMembers] = useState<SelectedAgentMember[]>([]);
   const [prompt, setPrompt] = useState('');
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
@@ -79,14 +82,6 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const defaultWorkspaceApplied = useRef(false);
-
-  useEffect(() => {
-    if (defaultWorkspacePath && !defaultWorkspaceApplied.current) {
-      defaultWorkspaceApplied.current = true;
-      setWorkspacePath(defaultWorkspacePath);
-    }
-  }, [defaultWorkspacePath]);
 
   useEffect(() => {
     if (!composerExpanded) return;
@@ -465,7 +460,7 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
         </p>
       </div>
 
-      {/* 1. Workspace directory (optional — leave empty for General Q&A / Research mode) */}
+      {/* 1. Workspace directory (optional — defaults to empty for General Q&A / Research mode) */}
       <section className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
@@ -475,34 +470,35 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
               Optional
             </span>
           </label>
-          <div className="flex items-center gap-1.5">
-            {workspacePath.trim() ? (
-              <button
-                type="button"
-                onClick={() => setWorkspacePath('')}
-                className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
-              >
-                No Repo (General Mode)
-              </button>
-            ) : (
-              defaultWorkspacePath && (
-                <button
-                  type="button"
-                  onClick={() => setWorkspacePath(defaultWorkspacePath)}
-                  className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
-                >
-                  Use Default Repo
-                </button>
-              )
-            )}
-          </div>
+          {workspacePath.trim() && (
+            <button
+              type="button"
+              onClick={() => setWorkspacePath('')}
+              className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+            >
+              Clear (General Mode)
+            </button>
+          )}
         </div>
-        <input
-          value={workspacePath}
-          onChange={(e) => setWorkspacePath(e.target.value)}
-          placeholder="Leave empty for General Q&A / Deep Research, or enter a local path (e.g. ~/code/my-repo)…"
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
-        />
+        <div className="flex items-center gap-2">
+          <input
+            value={workspacePath}
+            onChange={(e) => setWorkspacePath(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Leave empty for General Q&A / Deep Research, or type / browse a local path (e.g. ~/code/my-repo)…"
+            className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setShowFolderBrowser(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-indigo-500/60 hover:text-indigo-200"
+            title="Browse local folders"
+          >
+            <FolderOpen className="h-3.5 w-3.5 text-indigo-400" />
+            Browse…
+          </button>
+        </div>
         {!workspacePath.trim() ? (
           <div className="flex items-center gap-1.5 text-xs text-indigo-300/90">
             <Sparkles className="h-3.5 w-3.5 shrink-0" />
@@ -558,6 +554,15 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
       <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
         {renderComposerContent(false)}
       </section>
+
+      {/* Local folder browser modal */}
+      {showFolderBrowser && (
+        <FolderBrowserModal
+          initialPath={workspacePath.trim() || defaultWorkspacePath}
+          onSelect={(selectedPath) => setWorkspacePath(selectedPath)}
+          onClose={() => setShowFolderBrowser(false)}
+        />
+      )}
 
       {/* Expanded fullscreen modal composer */}
       {composerExpanded && (

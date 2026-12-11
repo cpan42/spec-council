@@ -18,6 +18,17 @@ export interface WorkspaceInspectResult {
   error?: string;
 }
 
+export interface WorkspaceBrowseResult {
+  path: string;
+  parent: string | null;
+  home: string;
+  entries: Array<{
+    name: string;
+    path: string;
+    isGitRepo: boolean;
+  }>;
+}
+
 export interface DefaultsResponse {
   defaultWorkspacePath: string;
   defaultJudgePrompt: string;
@@ -43,6 +54,11 @@ export const api = {
 
   inspectWorkspace: (workspacePath: string) =>
     request<WorkspaceInspectResult>(`/api/workspace/inspect?path=${encodeURIComponent(workspacePath)}`),
+
+  browseWorkspace: (dirPath = '', showHidden = false) =>
+    request<WorkspaceBrowseResult>(
+      `/api/workspace/browse?path=${encodeURIComponent(dirPath)}${showHidden ? '&hidden=1' : ''}`,
+    ),
 
   listSessions: () => request<{ sessions: SessionSummary[] }>('/api/sessions'),
 
