@@ -7,6 +7,7 @@
   </p>
 
   <p>
+    <a href="https://www.npmjs.com/package/spec-council"><img src="https://img.shields.io/npm/v/spec-council?style=flat-square&color=4f46e5" alt="npm version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-4f46e5?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/Node-%3E%3D20-059669?style=flat-square&logo=node.js&logoColor=white" alt="Node >= 20" />
     <img src="https://img.shields.io/badge/API%20Keys-Zero%20Extra-0284c7?style=flat-square" alt="Zero Extra API Keys" />
@@ -120,7 +121,19 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
   - [`cursor-agent`](https://cursor.com/cli) (Cursor CLI — dynamic models via `cursor-agent models`)
   - [`pi`](https://pi.dev/) (Pi Coding Agent — dynamic models via `pi --list-models`)
 
-### Option 1: Run from Source (Recommended right now)
+### Option 1: Run via `npx` or Global Install (Recommended)
+
+```bash
+# Launch the local workbench (opens http://localhost:3000)
+# Pick any local repo/folder inside the UI, or leave it empty for General Mode
+npx spec-council
+
+# Optional: install globally for faster repeated launches
+npm install -g spec-council
+spec-council
+```
+
+### Option 2: Run from Source
 
 ```bash
 git clone https://github.com/cpan42/spec-council.git
@@ -128,14 +141,8 @@ cd spec-council
 pnpm install
 pnpm run build
 
-# Launch against any local repository (opens http://localhost:3000)
-node dist/cli.js /path/to/your/repo
-```
-
-### Option 2: Run via `npx` *(once published to npm)*
-
-```bash
-npx spec-council /path/to/your/repo
+# Launch the local workbench (opens http://localhost:3000)
+node dist/cli.js
 ```
 
 ### Development Mode (Hot Reload)
@@ -150,7 +157,10 @@ pnpm run dev
 ## CLI Options & Environment Variables
 
 ```text
-spec-council [workspace-dir] [options]
+spec-council [default-dir] [options]
+
+Arguments:
+  default-dir            Optional starting folder for the UI's "Browse…" picker (default: cwd)
 
 Options:
   -p, --port <number>    Port to listen on (default: 3000; auto-increments if busy)

@@ -7,6 +7,7 @@
   </p>
 
   <p>
+    <a href="https://www.npmjs.com/package/spec-council"><img src="https://img.shields.io/npm/v/spec-council?style=flat-square&color=4f46e5" alt="npm version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-4f46e5?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/Node-%3E%3D20-059669?style=flat-square&logo=node.js&logoColor=white" alt="Node >= 20" />
     <img src="https://img.shields.io/badge/API%20Key-%E9%9B%B6%E9%A2%9D%E5%A4%96%E9%85%8D%E7%BD%AE-0284c7?style=flat-square" alt="零额外 API Key" />
@@ -120,7 +121,19 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
   - [`cursor-agent`](https://cursor.com/cli)（Cursor CLI，通过 `cursor-agent models` 动态拉取模型）
   - [`pi`](https://pi.dev/)（Pi Coding Agent，通过 `pi --list-models` 动态拉取模型）
 
-### 方式一：源码运行
+### 方式一：`npx` 一键启动或全局安装（推荐）
+
+```bash
+# 直接启动本地工作台（自动打开 http://localhost:3000）
+# 打开网页后可按需选择任意本地仓库/目录，或留空进入通用问答模式
+npx spec-council
+
+# 可选：全局安装，日常启动更快
+npm install -g spec-council
+spec-council
+```
+
+### 方式二：源码运行
 
 ```bash
 git clone https://github.com/cpan42/spec-council.git
@@ -128,14 +141,8 @@ cd spec-council
 pnpm install
 pnpm run build
 
-# 绑定任意本地仓库启动（自动打开 http://localhost:3000）
-node dist/cli.js /path/to/your/repo
-```
-
-### 方式二：`npx` 一键启动*（发布到 npm 后可用）*
-
-```bash
-npx spec-council /path/to/your/repo
+# 启动本地工作台（自动打开 http://localhost:3000）
+node dist/cli.js
 ```
 
 ### 开发模式（热更新）
@@ -150,7 +157,10 @@ pnpm run dev
 ## CLI 参数与环境变量
 
 ```text
-spec-council [workspace-dir] [options]
+spec-council [default-dir] [options]
+
+Arguments:
+  default-dir            可选，网页中 "Browse…" 文件夹选择器的默认起始目录（默认当前目录）
 
 Options:
   -p, --port <number>    监听端口（默认 3000，被占用时自动递增）
