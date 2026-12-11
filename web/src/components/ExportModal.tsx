@@ -43,11 +43,15 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
       })
       .then((res) => {
         if (!active) return;
-        setFiles(res.files);
-        if (!userEditedDir && res.suggestedDir) {
-          setOutputDir(res.suggestedDir);
+        const nextFiles: ExportFile[] =
+          Array.isArray(res.files) && res.files.length > 0
+            ? res.files
+            : [{ relativePath: 'design.md', content: res.markdown ?? '' }];
+        setFiles(nextFiles);
+        if (!userEditedDir) {
+          setOutputDir(res.suggestedDir || 'spec-council/export');
         }
-        setActiveFilePath((prev) => (res.files.some((f) => f.relativePath === prev) ? prev : 'design.md'));
+        setActiveFilePath((prev) => (nextFiles.some((f) => f.relativePath === prev) ? prev : nextFiles[0].relativePath));
       })
       .catch((err) => {
         if (active) setError((err as Error).message);
@@ -82,11 +86,20 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
         includeRawProposals,
         saveToDir: trimmed,
       });
-      setFiles(res.files);
-      setSavedResult({
-        savedDir: res.savedDir,
-        savedFiles: res.savedFiles ?? (res.savedPath ? [res.savedPath] : []),
-      });
+      const nextFiles: ExportFile[] =
+        Array.isArray(res.files) && res.files.length > 0
+          ? res.files
+          : [{ relativePath: 'design.md', content: res.markdown ?? '' }];
+      setFiles(nextFiles);
+      const written = res.savedFiles ?? (res.savedPath ? [res.savedPath] : []);
+      if (written.length === 0) {
+        setError('Server did not write files — if you just rebuilt Spec Council, please restart the running server process (Ctrl+C then rerun node dist/cli.js).');
+      } else {
+        setSavedResult({
+          savedDir: res.savedDir,
+          savedFiles: written,
+        });
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
