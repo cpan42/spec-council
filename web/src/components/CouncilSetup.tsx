@@ -79,9 +79,11 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const defaultWorkspaceApplied = useRef(false);
 
   useEffect(() => {
-    if (defaultWorkspacePath && !workspacePath) {
+    if (defaultWorkspacePath && !defaultWorkspaceApplied.current) {
+      defaultWorkspaceApplied.current = true;
       setWorkspacePath(defaultWorkspacePath);
     }
   }, [defaultWorkspacePath]);
@@ -165,14 +167,16 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
     return [trimmedPrompt, filesBlock].filter(Boolean).join('\n\n');
   };
 
+  const workspaceInvalid = Boolean(workspacePath.trim()) && wsInfo?.exists === false;
+
   const canSubmit =
     !submitting &&
     selectedMembers.length > 0 &&
     Boolean(prompt.trim() || attachedFiles.length > 0) &&
-    wsInfo?.exists !== false;
+    !workspaceInvalid;
 
   const handleSubmit = async () => {
-    if (!workspacePath.trim()) return setError('Please enter a local workspace path.');
+    if (workspaceInvalid) return setError('The specified local directory does not exist (or leave it empty for General mode).');
     if (selectedMembers.length === 0) return setError('Select at least one Agent × Model member.');
     if (!prompt.trim() && attachedFiles.length === 0) {
       return setError('Enter a prompt or attach at least one reference file.');
@@ -461,46 +465,81 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
         </p>
       </div>
 
-      {/* 1. Workspace directory */}
+      {/* 1. Workspace directory (optional — leave empty for General Q&A / Research mode) */}
       <section className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-        <label className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
-          <FolderGit2 className="h-4 w-4 text-indigo-400" />
-          1. Target Local Directory / Repository
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
+            <FolderGit2 className="h-4 w-4 text-indigo-400" />
+            1. Target Local Directory / Repository
+            <span className="rounded-full border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[10px] font-normal text-zinc-400">
+              Optional
+            </span>
+          </label>
+          <div className="flex items-center gap-1.5">
+            {workspacePath.trim() ? (
+              <button
+                type="button"
+                onClick={() => setWorkspacePath('')}
+                className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+              >
+                No Repo (General Mode)
+              </button>
+            ) : (
+              defaultWorkspacePath && (
+                <button
+                  type="button"
+                  onClick={() => setWorkspacePath(defaultWorkspacePath)}
+                  className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+                >
+                  Use Default Repo
+                </button>
+              )
+            )}
+          </div>
+        </div>
         <input
           value={workspacePath}
           onChange={(e) => setWorkspacePath(e.target.value)}
-          placeholder="/path/to/your/repo"
+          placeholder="Leave empty for General Q&A / Deep Research, or enter a local path (e.g. ~/code/my-repo)…"
           className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
         />
-        {wsInfo && (
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            {wsInfo.exists ? (
-              <>
-                <span className="inline-flex items-center gap-1 text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Valid directory
-                </span>
-                {wsInfo.isGitRepo ? (
-                  <span className="font-mono text-zinc-400">
-                    branch: <strong className="text-zinc-200">{wsInfo.branch}</strong>
-                    {wsInfo.dirtyCount ? (
-                      <span className="ml-2 text-amber-400">({wsInfo.dirtyCount} uncommitted)</span>
-                    ) : (
-                      <span className="ml-2 text-emerald-400/80">(clean)</span>
-                    )}
-                  </span>
-                ) : (
-                  <span className="text-zinc-500">Not a Git repo (native CLI read-only flags still enforced)</span>
-                )}
-              </>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-red-400">
-                <AlertCircle className="h-3.5 w-3.5" />
-                {wsInfo.error || 'Directory does not exist'}
-              </span>
-            )}
+        {!workspacePath.trim() ? (
+          <div className="flex items-center gap-1.5 text-xs text-indigo-300/90">
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              General / No-Repo mode — agents run in an isolated empty workspace without reading any local codebase.
+            </span>
           </div>
+        ) : (
+          wsInfo && (
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              {wsInfo.exists ? (
+                <>
+                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Valid directory
+                  </span>
+                  {wsInfo.isGitRepo ? (
+                    <span className="font-mono text-zinc-400">
+                      branch: <strong className="text-zinc-200">{wsInfo.branch}</strong>
+                      {wsInfo.dirtyCount ? (
+                        <span className="ml-2 text-amber-400">({wsInfo.dirtyCount} uncommitted)</span>
+                      ) : (
+                        <span className="ml-2 text-emerald-400/80">(clean)</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-zinc-500">Not a Git repo (native CLI read-only flags still enforced)</span>
+                  )}
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-red-400">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  {wsInfo.error || 'Directory does not exist'}
+                </span>
+              )}
+            </div>
+          )
         )}
       </section>
 

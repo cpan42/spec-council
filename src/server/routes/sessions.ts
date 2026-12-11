@@ -3,9 +3,13 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import type { CouncilOrchestrator } from '../orchestrator/runner.js';
 import { buildExportBundle } from '../orchestrator/judge.js';
-import type { JsonSessionStore } from '../store/jsonStore.js';
+import { expandHomePath, type JsonSessionStore } from '../store/jsonStore.js';
 
-export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: JsonSessionStore): Hono {
+export function createSessionRoutes(
+  orchestrator: CouncilOrchestrator,
+  store: JsonSessionStore,
+  defaultExportBaseDir?: string,
+): Hono {
   const app = new Hono();
 
   app.get('/sessions', async (c) => {
@@ -16,12 +20,16 @@ export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: Js
   app.post('/sessions', async (c) => {
     try {
       const body = await c.req.json();
-      const workspacePath = path.resolve(String(body.workspacePath ?? '').trim());
-      try {
-        const s = await stat(workspacePath);
-        if (!s.isDirectory()) return c.json({ error: 'workspacePath is not a directory' }, 400);
-      } catch {
-        return c.json({ error: `Directory not found: ${workspacePath}` }, 400);
+      const rawWorkspace = String(body.workspacePath ?? '').trim();
+      let workspacePath = '';
+      if (rawWorkspace) {
+        workspacePath = expandHomePath(rawWorkspace);
+        try {
+          const s = await stat(workspacePath);
+          if (!s.isDirectory()) return c.json({ error: 'workspacePath is not a directory' }, 400);
+        } catch {
+          return c.json({ error: `Directory not found: ${workspacePath}` }, 400);
+        }
       }
 
       const session = await orchestrator.createSession({
@@ -165,10 +173,12 @@ export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: Js
         // or when the target path doesn't end with .md.
         const isSingleMdFile = Boolean(rawPath) && rawPath.toLowerCase().endsWith('.md') && !includeRawProposals && !rawDir;
 
+        const exportBase = session.workspacePath || defaultExportBaseDir || process.cwd();
+        const resolveExportTarget = (p: string) =>
+          p.startsWith('~') || path.isAbsolute(p) ? expandHomePath(p) : path.resolve(exportBase, p);
+
         if (isSingleMdFile) {
-          const targetPath = path.isAbsolute(rawPath)
-            ? path.resolve(rawPath)
-            : path.resolve(session.workspacePath, rawPath);
+          const targetPath = resolveExportTarget(rawPath);
           await mkdir(path.dirname(targetPath), { recursive: true });
           await writeFile(targetPath, bundle.markdown, 'utf8');
           return c.json({
@@ -184,9 +194,7 @@ export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: Js
         const dirInput = rawDir || (rawPath.toLowerCase().endsWith('.md') ? path.dirname(rawPath) : rawPath);
         const mainFileName =
           !rawDir && rawPath.toLowerCase().endsWith('.md') ? path.basename(rawPath) : 'design.md';
-        const targetDir = path.isAbsolute(dirInput)
-          ? path.resolve(dirInput)
-          : path.resolve(session.workspacePath, dirInput);
+        const targetDir = resolveExportTarget(dirInput);
 
         const savedFiles: string[] = [];
         for (const f of bundle.files) {

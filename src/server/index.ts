@@ -10,7 +10,7 @@ import { CouncilOrchestrator } from './orchestrator/runner.js';
 import { createMetaRoutes } from './routes/agents.js';
 import { createSessionRoutes } from './routes/sessions.js';
 import { createStreamRoutes } from './routes/stream.js';
-import { JsonSessionStore } from './store/jsonStore.js';
+import { expandHomePath, JsonSessionStore } from './store/jsonStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,7 +29,7 @@ export interface CreateServerOptions {
 }
 
 export async function createServer(options: CreateServerOptions = {}): Promise<ServerContext> {
-  const defaultWorkspacePath = path.resolve(options.defaultWorkspacePath ?? process.cwd());
+  const defaultWorkspacePath = expandHomePath(options.defaultWorkspacePath ?? process.cwd());
   const registry = options.registry ?? new AdapterRegistry();
   const store = new JsonSessionStore(options.dataDir);
   await store.init();
@@ -40,7 +40,7 @@ export async function createServer(options: CreateServerOptions = {}): Promise<S
 
   app.get('/api/health', (c) => c.json({ ok: true, name: 'spec-council', version: '0.1.0' }));
   app.route('/api', createMetaRoutes(registry, defaultWorkspacePath));
-  app.route('/api', createSessionRoutes(orchestrator, store));
+  app.route('/api', createSessionRoutes(orchestrator, store, defaultWorkspacePath));
   app.route('/api', createStreamRoutes(orchestrator));
 
   // Serve compiled Vite frontend in production (`dist/web`)

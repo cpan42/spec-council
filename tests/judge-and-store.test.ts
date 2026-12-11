@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { CouncilSession } from '../src/shared/types.js';
 import { compareSnapshots, gitSnapshot } from '../src/server/orchestrator/gitGuard.js';
 import { buildExportBundle, buildExportMarkdown, buildJudgePrompt } from '../src/server/orchestrator/judge.js';
-import { JsonSessionStore } from '../src/server/store/jsonStore.js';
+import { expandHomePath, JsonSessionStore } from '../src/server/store/jsonStore.js';
 
 function sampleSession(): CouncilSession {
   return {
@@ -181,5 +181,11 @@ describe('JsonSessionStore', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('expands leading ~ and ~/ paths to user home directory', () => {
+    expect(expandHomePath('')).toBe('');
+    expect(expandHomePath('~')).toBe(os.homedir());
+    expect(expandHomePath('~/code/ai-council')).toBe(path.resolve(os.homedir(), 'code/ai-council'));
   });
 });

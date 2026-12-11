@@ -12,7 +12,7 @@ import type {
   ToolActivity,
 } from '../../shared/types.js';
 import type { AdapterRegistry } from '../adapters/registry.js';
-import { READ_ONLY_DESIGN_PREAMBLE } from '../adapters/types.js';
+import { READ_ONLY_DESIGN_PREAMBLE, READ_ONLY_GENERAL_PREAMBLE } from '../adapters/types.js';
 import type { JsonSessionStore } from '../store/jsonStore.js';
 import { compareSnapshots, gitSnapshot } from './gitGuard.js';
 import { buildJudgePrompt, DEFAULT_JUDGE_PROMPT, deriveSessionTitle } from './judge.js';
@@ -131,7 +131,6 @@ export class CouncilOrchestrator {
   }
 
   async createSession(input: CreateSessionInput): Promise<CouncilSession> {
-    if (!input.workspacePath.trim()) throw new Error('workspacePath is required');
     if (!input.members.length) throw new Error('At least one council member is required');
 
     const now = Date.now();
@@ -220,17 +219,20 @@ export class CouncilOrchestrator {
   }
 
   private async executeRoundMembers(session: CouncilSession, round: CouncilRound, memberIds: string[]): Promise<void> {
-    const beforeSnap = await gitSnapshot(session.workspacePath);
-    if (beforeSnap.isGitRepo) {
+    const hasWorkspace = Boolean(session.workspacePath);
+    const beforeSnap = hasWorkspace ? await gitSnapshot(session.workspacePath) : undefined;
+    if (beforeSnap?.isGitRepo) {
       round.gitGuard = { isGitRepo: true, cleanBefore: beforeSnap.entries.length === 0 };
       this.emit(session.id, { type: 'round_git_guard', roundId: round.id, gitGuard: round.gitGuard });
     }
 
     await Promise.allSettled(memberIds.map((mid) => this.runSingleMember(session, round, mid)));
 
-    const afterSnap = await gitSnapshot(session.workspacePath);
-    round.gitGuard = compareSnapshots(beforeSnap, afterSnap);
-    this.emit(session.id, { type: 'round_git_guard', roundId: round.id, gitGuard: round.gitGuard });
+    if (hasWorkspace && beforeSnap) {
+      const afterSnap = await gitSnapshot(session.workspacePath);
+      round.gitGuard = compareSnapshots(beforeSnap, afterSnap);
+      this.emit(session.id, { type: 'round_git_guard', roundId: round.id, gitGuard: round.gitGuard });
+    }
     this.scheduleSave(session, true);
   }
 
@@ -261,13 +263,14 @@ export class CouncilOrchestrator {
 
     try {
       const adapter = this.registry.get(member.agentId);
+      const effectiveWorkspace = session.workspacePath || this.store.emptyWorkspaceDir;
       const result = await adapter.run(
         {
-          workspacePath: session.workspacePath,
+          workspacePath: effectiveWorkspace,
           model: member.model,
           prompt: round.prompt,
           resumeSessionId: member.externalSessionId,
-          systemPreamble: READ_ONLY_DESIGN_PREAMBLE,
+          systemPreamble: session.workspacePath ? READ_ONLY_DESIGN_PREAMBLE : READ_ONLY_GENERAL_PREAMBLE,
           signal: ac.signal,
         },
         {
@@ -602,8 +605,9 @@ export class CouncilOrchestrator {
     });
     this.scheduleSave(session);
 
-    const beforeSnap = await gitSnapshot(session.workspacePath);
-    if (beforeSnap.isGitRepo) {
+    const hasWorkspace = Boolean(session.workspacePath);
+    const beforeSnap = hasWorkspace ? await gitSnapshot(session.workspacePath) : undefined;
+    if (beforeSnap?.isGitRepo) {
       turn.gitGuard = { isGitRepo: true, cleanBefore: beforeSnap.entries.length === 0 };
       this.emit(session.id, {
         type: 'leader_git_guard',
@@ -615,13 +619,14 @@ export class CouncilOrchestrator {
 
     try {
       const adapter = this.registry.get(review.leader.agentId);
+      const effectiveWorkspace = session.workspacePath || this.store.emptyWorkspaceDir;
       const result = await adapter.run(
         {
-          workspacePath: session.workspacePath,
+          workspacePath: effectiveWorkspace,
           model: review.leader.model,
           prompt,
           resumeSessionId: review.leader.externalSessionId,
-          systemPreamble: READ_ONLY_DESIGN_PREAMBLE,
+          systemPreamble: session.workspacePath ? READ_ONLY_DESIGN_PREAMBLE : READ_ONLY_GENERAL_PREAMBLE,
           signal: ac.signal,
         },
         {
@@ -721,14 +726,16 @@ export class CouncilOrchestrator {
         finishedAt: turn.finishedAt,
       });
     } finally {
-      const afterSnap = await gitSnapshot(session.workspacePath);
-      turn.gitGuard = compareSnapshots(beforeSnap, afterSnap);
-      this.emit(session.id, {
-        type: 'leader_git_guard',
-        reviewId: review.id,
-        turnId: turn.id,
-        gitGuard: turn.gitGuard,
-      });
+      if (hasWorkspace && beforeSnap) {
+        const afterSnap = await gitSnapshot(session.workspacePath);
+        turn.gitGuard = compareSnapshots(beforeSnap, afterSnap);
+        this.emit(session.id, {
+          type: 'leader_git_guard',
+          reviewId: review.id,
+          turnId: turn.id,
+          gitGuard: turn.gitGuard,
+        });
+      }
       if (this.activeRuns.get(runKey) === ac) this.activeRuns.delete(runKey);
       this.scheduleSave(session, true);
     }

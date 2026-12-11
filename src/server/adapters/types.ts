@@ -47,3 +47,12 @@ export const READ_ONLY_DESIGN_PREAMBLE = [
   '- You MAY freely read files, search the codebase, and inspect git history/status to ground your architecture recommendations in the real repository.',
   '- Provide clear, concrete, well-structured Markdown covering architecture, trade-offs, edge cases, failure modes, and actionable design decisions.',
 ].join('\n');
+
+export const READ_ONLY_GENERAL_PREAMBLE = [
+  'You are participating in a Spec Council multi-model deliberation session (General / No-Repository mode).',
+  'STRICT RULES:',
+  '- No local code repository is attached; do NOT waste tool calls exploring the empty working directory.',
+  '- Do NOT create, edit, or delete local files, and do NOT run mutating shell commands.',
+  '- Focus directly on the user prompt, any attached reference files, and (where supported) live research.',
+  '- Provide clear, concrete, well-structured Markdown covering key insights, trade-offs, blind spots, and actionable conclusions.',
+].join('\n');

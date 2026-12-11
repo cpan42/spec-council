@@ -259,7 +259,7 @@ export function App() {
                 <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
                   <span className="inline-flex items-center gap-1 font-mono">
                     <FolderGit2 className="h-3 w-3" />
-                    {session.workspacePath}
+                    {session.workspacePath || 'General (no repo)'}
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Users className="h-3 w-3" />

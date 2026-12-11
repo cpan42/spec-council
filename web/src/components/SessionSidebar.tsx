@@ -147,7 +147,9 @@ export function SessionSidebar({
             {sessions.map((s) => {
               const isActive = s.id === activeSessionId;
               const isExpanded = isActive && !collapsedSessions[s.id];
-              const repoName = s.workspacePath.split('/').filter(Boolean).pop() ?? s.workspacePath;
+              const repoName = s.workspacePath
+                ? s.workspacePath.split('/').filter(Boolean).pop() ?? s.workspacePath
+                : 'General';
               const sessionDetail = isExpanded && activeSession?.id === s.id ? activeSession : null;
               const defaultTarget =
                 isActive && activeSession?.leaderReviews[0]

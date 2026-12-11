@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { Hono } from 'hono';
 import type { AdapterRegistry } from '../adapters/registry.js';
 import { DEFAULT_JUDGE_PROMPT } from '../orchestrator/judge.js';
+import { expandHomePath } from '../store/jsonStore.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -26,7 +27,7 @@ export function createMetaRoutes(registry: AdapterRegistry, defaultWorkspacePath
 
   app.get('/workspace/inspect', async (c) => {
     const raw = (c.req.query('path') || defaultWorkspacePath).trim();
-    const resolved = path.resolve(raw);
+    const resolved = expandHomePath(raw);
     try {
       const s = await stat(resolved);
       if (!s.isDirectory()) {

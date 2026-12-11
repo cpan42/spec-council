@@ -5,6 +5,7 @@ import path from 'node:path';
 import { serve } from '@hono/node-server';
 import { killAllChildren } from './server/adapters/proc.js';
 import { createServer } from './server/index.js';
+import { expandHomePath } from './server/store/jsonStore.js';
 
 interface CliFlags {
   workspaceDir: string;
@@ -45,7 +46,7 @@ Options:
     } else if (a === '--data-dir') {
       dataDir = argv[++i];
     } else if (!a.startsWith('-')) {
-      workspaceDir = path.resolve(a);
+      workspaceDir = expandHomePath(a);
     }
   }
 

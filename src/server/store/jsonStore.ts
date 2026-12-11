@@ -7,17 +7,32 @@ export function defaultDataDir(): string {
   return process.env.SPEC_COUNCIL_HOME ?? path.join(os.homedir(), '.spec-council');
 }
 
+/** Resolve a user-supplied filesystem path, expanding leading `~` or `~/` to the user's home directory. */
+export function expandHomePath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed === '~') return os.homedir();
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return path.resolve(os.homedir(), trimmed.slice(2));
+  }
+  return path.resolve(trimmed);
+}
+
 /** Atomic JSON-file session store: one file per session in <dataDir>/sessions. */
 export class JsonSessionStore {
   readonly dir: string;
+  /** Guaranteed-empty isolated working directory for General / No-Repository sessions */
+  readonly emptyWorkspaceDir: string;
   private writeChains = new Map<string, Promise<void>>();
 
   constructor(dataDir = defaultDataDir()) {
     this.dir = path.join(dataDir, 'sessions');
+    this.emptyWorkspaceDir = path.join(dataDir, '_general-workspace');
   }
 
   async init(): Promise<void> {
     await mkdir(this.dir, { recursive: true });
+    await mkdir(this.emptyWorkspaceDir, { recursive: true });
   }
 
   private file(id: string): string {
