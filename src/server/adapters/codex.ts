@@ -3,7 +3,16 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AgentInfo, AgentModelOption } from '../../shared/types.js';
 import type { AdapterCallbacks, AdapterRunOptions, AdapterRunResult, AgentAdapter } from './types.js';
-import { resolveBinary, runCapture, streamProcess, stderrTail, summarizeTool, tryParseJson, truncate } from './proc.js';
+import {
+  resolveBinary,
+  runCapture,
+  shouldDisableExternalMcp,
+  streamProcess,
+  stderrTail,
+  summarizeTool,
+  tryParseJson,
+  truncate,
+} from './proc.js';
 import { DEFAULT_MODEL, isDefaultModel } from './claude.js';
 
 /**
@@ -48,6 +57,7 @@ export class CodexAdapter implements AgentAdapter {
 
   buildArgs(options: AdapterRunOptions): string[] {
     const common = ['--json', '--skip-git-repo-check', '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"'];
+    if (shouldDisableExternalMcp()) common.push('-c', 'mcp_servers={}');
     const modelArgs = isDefaultModel(options.model) ? [] : ['-m', options.model];
     if (options.resumeSessionId) {
       // `exec resume` has no -s/-C flags; sandbox is set via config override and cwd via spawn cwd.
@@ -78,7 +88,7 @@ export class CodexAdapter implements AgentAdapter {
     if (result.code !== 0 && !parser.content) {
       throw new Error(`codex exited with code ${result.code}: ${stderrTail(result.stderr)}`);
     }
-    return { content: parser.content, externalSessionId: parser.sessionId };
+    return { content: parser.content, externalSessionId: parser.sessionId, servedModel: parser.servedModel };
   }
 }
 
@@ -96,18 +106,36 @@ async function readCodexConfiguredModels(): Promise<string[]> {
 
 export class CodexStreamParser {
   sessionId?: string;
+  servedModel?: string;
   errorMessage?: string;
   private messages: string[] = [];
+  private fallbackMessages: string[] = [];
 
   constructor(private cb: AdapterCallbacks) {}
 
   get content(): string {
-    return this.messages.join('\n\n').trim();
+    const active = this.messages.join('\n\n').trim();
+    return active || this.fallbackMessages.join('\n\n').trim();
+  }
+
+  private demotePreToolMessages(): void {
+    if (this.messages.length === 0) return;
+    for (const msg of this.messages) {
+      this.cb.onActivity?.({ ts: Date.now(), kind: 'status', summary: truncate(msg, 200) });
+    }
+    this.fallbackMessages = [...this.messages];
+    this.messages = [];
+    this.cb.onTextReplace?.('');
   }
 
   handle(line: string): void {
     const evt = tryParseJson(line);
     if (!evt) return;
+    const reportedModel = evt.model ?? evt.thread?.model ?? evt.turn?.model;
+    if (typeof reportedModel === 'string' && reportedModel.trim() && this.servedModel !== reportedModel.trim()) {
+      this.servedModel = reportedModel.trim();
+      this.cb.onServedModel?.(this.servedModel);
+    }
     switch (evt.type) {
       case 'thread.started':
         if (evt.thread_id) {
@@ -123,16 +151,19 @@ export class CodexStreamParser {
         const done = evt.type === 'item.completed';
         if (item.type === 'agent_message' && done && typeof item.text === 'string') {
           this.messages.push(item.text);
-          this.cb.onTextReplace?.(this.content);
+          this.cb.onTextReplace?.(this.messages.join('\n\n').trim());
         } else if (item.type === 'reasoning' && done && item.text) {
           this.cb.onActivity?.({ ts: Date.now(), kind: 'thinking', summary: truncate(item.text, 200) });
         } else if (item.type === 'command_execution' && evt.type === 'item.started') {
+          this.demotePreToolMessages();
           this.cb.onActivity?.({ ts: Date.now(), kind: 'tool', summary: summarizeTool('shell', { command: cleanCommand(item.command) }) });
         } else if (item.type === 'file_change' && evt.type !== 'item.updated') {
           this.cb.onActivity?.({ ts: Date.now(), kind: 'status', summary: 'Attempted file change (blocked by read-only sandbox)' });
         } else if (item.type === 'mcp_tool_call' && evt.type === 'item.started') {
+          this.demotePreToolMessages();
           this.cb.onActivity?.({ ts: Date.now(), kind: 'tool', summary: summarizeTool(`${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`, item.arguments) });
         } else if (item.type === 'web_search' && evt.type === 'item.started') {
+          this.demotePreToolMessages();
           this.cb.onActivity?.({ ts: Date.now(), kind: 'tool', summary: summarizeTool('web_search', { query: item.query }) });
         } else if (item.type === 'error' && item.message) {
           this.cb.onActivity?.({ ts: Date.now(), kind: 'status', summary: truncate(`error: ${item.message}`) });

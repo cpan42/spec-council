@@ -46,6 +46,7 @@ function applyStreamEvent(prev: CouncilSession | null, evt: StreamEvent): Counci
               [evt.memberId]: {
                 ...existing,
                 status: evt.status,
+                servedModel: evt.servedModel ?? existing.servedModel,
                 error: evt.error,
                 startedAt: evt.startedAt ?? existing.startedAt,
                 finishedAt: evt.finishedAt ?? existing.finishedAt,
@@ -119,6 +120,7 @@ function applyStreamEvent(prev: CouncilSession | null, evt: StreamEvent): Counci
                 ? {
                     ...t,
                     status: evt.status,
+                    servedModel: evt.servedModel ?? t.servedModel,
                     error: evt.error,
                     startedAt: evt.startedAt ?? t.startedAt,
                     finishedAt: evt.finishedAt ?? t.finishedAt,

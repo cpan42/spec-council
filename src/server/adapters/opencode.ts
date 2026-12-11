@@ -84,7 +84,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     if (!parser.content && result.stderr.trim()) {
       throw new Error(`opencode produced no answer: ${stderrTail(result.stderr)}`);
     }
-    return { content: parser.content, externalSessionId: parser.sessionId };
+    return { content: parser.content, externalSessionId: parser.sessionId, servedModel: parser.servedModel };
   }
 }
 
@@ -98,14 +98,35 @@ export function parseOpenCodeModels(stdout: string): AgentModelOption[] {
 
 export class OpenCodeStreamParser {
   sessionId?: string;
+  servedModel?: string;
   errorMessage?: string;
-  /** text parts keyed by part id, in arrival order (parts may be re-emitted as they grow) */
-  private parts = new Map<string, string>();
+  /** Text parts emitted during the current step */
+  private currentStepParts = new Map<string, string>();
+  /** Whether the current step invoked any tools (meaning its text is pre-tool narration) */
+  private currentStepUsedTools = false;
+  /** Final answer text parts from non-tool steps (reason: stop) */
+  private finalParts = new Map<string, string>();
+  /** Fallback text in case stream ends mid-step before a final stop step */
+  private fallbackText = '';
 
   constructor(private cb: AdapterCallbacks) {}
 
   get content(): string {
-    return [...this.parts.values()].join('\n\n').trim();
+    const committed = [...this.finalParts.values()].join('\n\n').trim();
+    if (committed) return committed;
+    const active = [...this.currentStepParts.values()].join('\n\n').trim();
+    return active || this.fallbackText;
+  }
+
+  private flushStepAsNarration(): void {
+    const narration = [...this.currentStepParts.values()].join('\n\n').trim();
+    if (narration) {
+      this.fallbackText = narration;
+      this.cb.onActivity?.({ ts: Date.now(), kind: 'status', summary: truncate(narration, 200) });
+    }
+    this.currentStepParts.clear();
+    const committed = [...this.finalParts.values()].join('\n\n').trim();
+    this.cb.onTextReplace?.(committed);
   }
 
   handle(line: string): void {
@@ -116,18 +137,32 @@ export class OpenCodeStreamParser {
       this.sessionId = sid;
       this.cb.onSessionId?.(sid);
     }
+    const modelId = evt.part?.modelID ?? evt.modelID ?? evt.model;
+    if (typeof modelId === 'string' && modelId.trim() && this.servedModel !== modelId.trim()) {
+      this.servedModel = modelId.trim();
+      this.cb.onServedModel?.(this.servedModel);
+    }
+
     const part = evt.part ?? {};
     switch (evt.type) {
+      case 'step_start':
+        this.currentStepParts.clear();
+        this.currentStepUsedTools = false;
+        return;
       case 'text':
         if (typeof part.text === 'string') {
-          this.parts.set(part.id ?? `p${this.parts.size}`, part.text);
-          this.cb.onTextReplace?.(this.content);
+          this.currentStepParts.set(part.id ?? `p${this.currentStepParts.size}`, part.text);
+          const preview = [...this.finalParts.values(), ...this.currentStepParts.values()].join('\n\n').trim();
+          this.cb.onTextReplace?.(preview);
         }
         return;
       case 'reasoning':
         if (part.text) this.cb.onActivity?.({ ts: Date.now(), kind: 'thinking', summary: truncate(part.text, 200) });
         return;
       case 'tool_use': {
+        this.currentStepUsedTools = true;
+        // Demote any pre-tool narration already streamed in this step into the activity log
+        if (this.currentStepParts.size > 0) this.flushStepAsNarration();
         const input = part.state?.input;
         const status = part.state?.status;
         let summary = summarizeTool(part.tool ?? 'tool', input);
@@ -135,8 +170,19 @@ export class OpenCodeStreamParser {
         this.cb.onActivity?.({ ts: Date.now(), kind: 'tool', summary });
         return;
       }
-      case 'step_start':
+      case 'step_finish': {
+        const isToolStep = part.reason === 'tool-calls' || this.currentStepUsedTools;
+        if (isToolStep) {
+          this.flushStepAsNarration();
+        } else if (this.currentStepParts.size > 0) {
+          for (const [k, v] of this.currentStepParts.entries()) {
+            this.finalParts.set(k, v);
+          }
+          this.currentStepParts.clear();
+          this.cb.onTextReplace?.([...this.finalParts.values()].join('\n\n').trim());
+        }
         return;
+      }
       case 'error':
         this.errorMessage = evt.error?.data?.message ?? evt.error?.message ?? evt.message ?? 'OpenCode error';
         return;

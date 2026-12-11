@@ -18,7 +18,7 @@ import {
 import type { CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
 import { api } from '../api/client';
 import { MarkdownView } from './MarkdownView';
-import { AgentBadge, StatusBadge } from './StatusBadge';
+import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
 interface ResponseBoardProps {
   session: CouncilSession;
@@ -363,6 +363,7 @@ function MemberCard({
           <span className="truncate font-mono text-xs text-zinc-200" title={member.model}>
             {member.model}
           </span>
+          <ServedModelBadge requested={member.model} served={response?.servedModel} />
         </div>
         <div className="flex items-center gap-1.5">
           <StatusBadge status={status} startedAt={response?.startedAt} finishedAt={response?.finishedAt} />

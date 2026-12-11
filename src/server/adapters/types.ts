@@ -14,6 +14,7 @@ export interface AdapterRunOptions {
 
 export interface AdapterCallbacks {
   onSessionId?: (sessionId: string) => void;
+  onServedModel?: (model: string) => void;
   onActivity?: (activity: ToolActivity) => void;
   onTextDelta?: (delta: string) => void;
   onTextReplace?: (fullText: string) => void;
@@ -22,6 +23,7 @@ export interface AdapterCallbacks {
 export interface AdapterRunResult {
   content: string;
   externalSessionId?: string;
+  servedModel?: string;
 }
 
 export interface AgentAdapter {

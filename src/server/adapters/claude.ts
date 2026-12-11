@@ -1,6 +1,15 @@
 import type { AgentInfo } from '../../shared/types.js';
 import type { AdapterCallbacks, AdapterRunOptions, AdapterRunResult, AgentAdapter } from './types.js';
-import { resolveBinary, runCapture, streamProcess, stderrTail, summarizeTool, tryParseJson, truncate } from './proc.js';
+import {
+  resolveBinary,
+  runCapture,
+  shouldDisableExternalMcp,
+  streamProcess,
+  stderrTail,
+  summarizeTool,
+  tryParseJson,
+  truncate,
+} from './proc.js';
 
 export const DEFAULT_MODEL = 'default';
 
@@ -82,6 +91,7 @@ export class ClaudeAdapter implements AgentAdapter {
       '--disallowedTools',
       ClaudeAdapter.DISALLOWED_TOOLS.join(','),
     ];
+    if (shouldDisableExternalMcp()) args.push('--strict-mcp-config');
     if (!isDefaultModel(options.model)) args.push('--model', options.model);
     if (options.systemPreamble) args.push('--append-system-prompt', options.systemPreamble);
     if (options.resumeSessionId) args.push('--resume', options.resumeSessionId);
@@ -108,18 +118,39 @@ export class ClaudeAdapter implements AgentAdapter {
     if (result.code !== 0 && !parser.content) {
       throw new Error(`claude exited with code ${result.code}: ${stderrTail(result.stderr)}`);
     }
-    return { content: parser.content, externalSessionId: parser.sessionId };
+    parser.finalize();
+    return { content: parser.content, externalSessionId: parser.sessionId, servedModel: parser.servedModel };
   }
 }
 
 export class ClaudeStreamParser {
   content = '';
   sessionId?: string;
+  servedModel?: string;
   errorMessage?: string;
-  private streamedText = '';
-  private sawPartial = false;
+  private currentTurnText = '';
+  private fallbackText = '';
+  private sawPartialInTurn = false;
 
   constructor(private cb: AdapterCallbacks) {}
+
+  private recordServedModel(model: unknown): void {
+    if (typeof model === 'string' && model.trim() && this.servedModel !== model.trim()) {
+      this.servedModel = model.trim();
+      this.cb.onServedModel?.(this.servedModel);
+    }
+  }
+
+  private demoteNarrationToActivity(): void {
+    const prev = this.currentTurnText.trim();
+    if (prev) {
+      this.fallbackText = prev;
+      this.cb.onActivity?.({ ts: Date.now(), kind: 'status', summary: truncate(prev, 200) });
+      this.currentTurnText = '';
+      this.sawPartialInTurn = false;
+      this.cb.onTextReplace?.('');
+    }
+  }
 
   handle(line: string): void {
     const evt = tryParseJson(line);
@@ -133,6 +164,7 @@ export class ClaudeStreamParser {
     switch (evt.type) {
       case 'system':
         if (evt.subtype === 'init') {
+          this.recordServedModel(evt.model);
           this.cb.onActivity?.({ ts: Date.now(), kind: 'status', summary: `Session started (model: ${evt.model ?? 'default'})` });
         } else if (evt.subtype === 'api_retry') {
           this.cb.onActivity?.({ ts: Date.now(), kind: 'status', summary: `API retry #${evt.attempt}` });
@@ -141,40 +173,48 @@ export class ClaudeStreamParser {
       case 'stream_event': {
         const e = evt.event;
         if (evt.parent_tool_use_id) return; // ignore subagent internals
-        if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta' && typeof e.delta.text === 'string') {
-          this.sawPartial = true;
-          this.streamedText += e.delta.text;
+        if (e?.type === 'message_start') {
+          this.recordServedModel(e.message?.model);
+        } else if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta' && typeof e.delta.text === 'string') {
+          this.sawPartialInTurn = true;
+          this.currentTurnText += e.delta.text;
           this.cb.onTextDelta?.(e.delta.text);
-        } else if (e?.type === 'message_start' && this.streamedText && !this.streamedText.endsWith('\n\n')) {
-          // New assistant message after tool use: separate paragraphs in the live stream
-          this.streamedText += '\n\n';
-          this.cb.onTextDelta?.('\n\n');
         }
         return;
       }
       case 'assistant': {
         if (evt.parent_tool_use_id) return;
+        this.recordServedModel(evt.message?.model);
         const blocks: any[] = evt.message?.content ?? [];
+        const hasToolUse = blocks.some((b) => b.type === 'tool_use');
+        if (hasToolUse) {
+          // Pre-tool narration ("Let me inspect...") belongs in activity log, not the final design doc
+          this.demoteNarrationToActivity();
+        }
         for (const block of blocks) {
           if (block.type === 'tool_use') {
             this.cb.onActivity?.({ ts: Date.now(), kind: 'tool', summary: summarizeTool(block.name, block.input) });
           } else if (block.type === 'thinking' && block.thinking) {
             this.cb.onActivity?.({ ts: Date.now(), kind: 'thinking', summary: truncate(block.thinking, 200) });
-          } else if (block.type === 'text' && block.text && !this.sawPartial) {
-            this.streamedText += (this.streamedText ? '\n\n' : '') + block.text;
-            this.cb.onTextReplace?.(this.streamedText);
+          } else if (block.type === 'text' && block.text && !hasToolUse && !this.sawPartialInTurn) {
+            this.currentTurnText += (this.currentTurnText ? '\n\n' : '') + block.text;
+            this.cb.onTextReplace?.(this.currentTurnText);
           }
         }
         return;
       }
       case 'result': {
+        if (evt.modelUsage && typeof evt.modelUsage === 'object') {
+          const models = Object.keys(evt.modelUsage);
+          if (models.length > 0) this.recordServedModel(models[0]);
+        }
         if (evt.is_error || (evt.subtype && evt.subtype !== 'success')) {
           this.errorMessage = String(evt.result || evt.error || evt.subtype || 'Claude Code returned an error');
         }
-        // The final `result` field holds the last assistant message; prefer full streamed text for completeness.
-        const finalText = typeof evt.result === 'string' ? evt.result : '';
-        this.content = this.streamedText.trim() || finalText;
-        if (finalText && !this.streamedText.trim()) this.cb.onTextReplace?.(finalText);
+        // `evt.result` holds Claude Code's clean final answer after tool calls.
+        const finalText = typeof evt.result === 'string' ? evt.result.trim() : '';
+        this.content = finalText || this.currentTurnText.trim() || this.fallbackText;
+        if (this.content) this.cb.onTextReplace?.(this.content);
         if (Array.isArray(evt.permission_denials) && evt.permission_denials.length) {
           this.cb.onActivity?.({
             ts: Date.now(),
@@ -191,6 +231,6 @@ export class ClaudeStreamParser {
 
   /** Called when stream ends without a result event */
   finalize(): void {
-    if (!this.content) this.content = this.streamedText.trim();
+    if (!this.content) this.content = this.currentTurnText.trim() || this.fallbackText;
   }
 }

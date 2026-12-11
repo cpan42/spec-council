@@ -21,7 +21,18 @@ export function augmentedEnv(extra: Record<string, string> = {}): NodeJS.Process
   const current = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
   const merged = [...current];
   for (const dir of EXTRA_BIN_DIRS) if (!merged.includes(dir)) merged.push(dir);
-  return { ...process.env, PATH: merged.join(path.delimiter), NO_COLOR: '1', ...extra };
+  return {
+    ...process.env,
+    PATH: merged.join(path.delimiter),
+    NO_COLOR: '1',
+    SPEC_COUNCIL_NESTED: '1',
+    ...extra,
+  };
+}
+
+export function shouldDisableExternalMcp(): boolean {
+  const v = (process.env.SPEC_COUNCIL_ALLOW_MCP ?? '').toLowerCase();
+  return !(v === '1' || v === 'true' || v === 'yes');
 }
 
 /** Resolve a binary to an absolute path using the augmented PATH. */

@@ -21,7 +21,7 @@ import type { AgentInfo, CouncilSession, LeaderReview } from '@shared/types';
 import { api } from '../api/client';
 import { AgentPicker, type SelectedAgentMember } from './AgentPicker';
 import { MarkdownView } from './MarkdownView';
-import { AgentBadge, StatusBadge } from './StatusBadge';
+import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
 interface LeaderPanelProps {
   session: CouncilSession;
@@ -345,10 +345,11 @@ function LeaderReviewCard({
     <div className="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/50">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/80 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Scale className="h-4 w-4 text-indigo-400" />
           <AgentBadge agentId={review.leader.agentId} />
           <span className="font-mono text-xs text-zinc-100">{review.leader.model}</span>
+          <ServedModelBadge requested={review.leader.model} served={lastTurn?.servedModel} />
           {review.blindMode && (
             <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">Blind</span>
           )}

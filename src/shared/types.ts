@@ -49,6 +49,8 @@ export interface MemberResponse {
   status: RunStatus;
   content: string;
   activities: ToolActivity[];
+  /** Actual model reported by the CLI runtime (helps detect silent model fallback or resolve "default") */
+  servedModel?: string;
   startedAt?: number;
   finishedAt?: number;
   error?: string;
@@ -79,6 +81,7 @@ export interface LeaderTurn {
   status?: RunStatus;
   activities?: ToolActivity[];
   gitGuard?: GitGuardReport;
+  servedModel?: string;
   startedAt?: number;
   finishedAt?: number;
   error?: string;
@@ -143,6 +146,7 @@ export type StreamEvent =
       roundId: string;
       memberId: string;
       status: RunStatus;
+      servedModel?: string;
       error?: string;
       startedAt?: number;
       finishedAt?: number;
@@ -189,6 +193,7 @@ export type StreamEvent =
       reviewId: string;
       turnId: string;
       status: RunStatus;
+      servedModel?: string;
       error?: string;
       startedAt?: number;
       finishedAt?: number;

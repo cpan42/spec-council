@@ -1,6 +1,42 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Loader2, PenLine, XCircle, Ban } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Loader2, PenLine, XCircle, Ban } from 'lucide-react';
 import type { AgentId, RunStatus } from '@shared/types';
+
+/** Heuristic match so aliases like "opus" match "claude-opus-5-5" and "deepseek/deepseek-flash" matches "deepseek-flash". */
+export function isServedModelMismatch(requested: string, served?: string): boolean {
+  if (!served || !requested || requested === 'default') return false;
+  const req = requested.trim().toLowerCase();
+  const reqShort = req.includes('/') ? req.split('/').pop()! : req;
+  const srv = served.trim().toLowerCase();
+  const srvShort = srv.includes('/') ? srv.split('/').pop()! : srv;
+  if (req === srv || reqShort === srvShort) return false;
+  if (srv.includes(reqShort) || reqShort.includes(srvShort)) return false;
+  return true;
+}
+
+export function ServedModelBadge({ requested, served }: { requested: string; served?: string }) {
+  if (!served) return null;
+  if (requested === 'default') {
+    return (
+      <span
+        className="max-w-[160px] truncate rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
+        title={`Resolved CLI default model: ${served}`}
+      >
+        → {served}
+      </span>
+    );
+  }
+  if (!isServedModelMismatch(requested, served)) return null;
+  return (
+    <span
+      className="inline-flex max-w-[190px] items-center gap-1 truncate rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300"
+      title={`Silent model fallback detected! Requested "${requested}", but CLI served "${served}".`}
+    >
+      <AlertTriangle className="h-3 w-3 shrink-0" />
+      <span className="truncate">served: {served}</span>
+    </span>
+  );
+}
 
 export function AgentBadge({ agentId }: { agentId: AgentId }) {
   const styles: Record<AgentId, string> = {

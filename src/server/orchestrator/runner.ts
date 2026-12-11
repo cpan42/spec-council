@@ -278,6 +278,18 @@ export class CouncilOrchestrator {
               this.scheduleSave(session);
             }
           },
+          onServedModel: (model) => {
+            resp.servedModel = model;
+            this.emit(session.id, {
+              type: 'member_status',
+              roundId: round.id,
+              memberId,
+              status: resp.status,
+              servedModel: model,
+              startedAt: resp.startedAt,
+            });
+            this.scheduleSave(session);
+          },
           onActivity: (activity: ToolActivity) => {
             resp.activities.push(activity);
             if (resp.activities.length > 200) resp.activities.shift();
@@ -313,6 +325,7 @@ export class CouncilOrchestrator {
         resp.content = result.content;
         this.emit(session.id, { type: 'member_text', roundId: round.id, memberId, mode: 'replace', text: result.content });
       }
+      if (result.servedModel) resp.servedModel = result.servedModel;
       resp.status = 'done';
       resp.finishedAt = Date.now();
       this.emit(session.id, {
@@ -320,6 +333,7 @@ export class CouncilOrchestrator {
         roundId: round.id,
         memberId,
         status: 'done',
+        servedModel: resp.servedModel,
         startedAt: resp.startedAt,
         finishedAt: resp.finishedAt,
       });
@@ -617,6 +631,18 @@ export class CouncilOrchestrator {
               this.scheduleSave(session);
             }
           },
+          onServedModel: (model) => {
+            turn.servedModel = model;
+            this.emit(session.id, {
+              type: 'leader_status',
+              reviewId: review.id,
+              turnId: turn.id,
+              status: turn.status ?? 'exploring',
+              servedModel: model,
+              startedAt: turn.startedAt,
+            });
+            this.scheduleSave(session);
+          },
           onActivity: (activity) => {
             turn.activities!.push(activity);
             if (turn.activities!.length > 200) turn.activities!.shift();
@@ -663,6 +689,7 @@ export class CouncilOrchestrator {
         turn.content = result.content;
         this.emit(session.id, { type: 'leader_text', reviewId: review.id, turnId: turn.id, mode: 'replace', text: result.content });
       }
+      if (result.servedModel) turn.servedModel = result.servedModel;
       turn.status = 'done';
       turn.finishedAt = Date.now();
       this.emit(session.id, {
@@ -670,6 +697,7 @@ export class CouncilOrchestrator {
         reviewId: review.id,
         turnId: turn.id,
         status: 'done',
+        servedModel: turn.servedModel,
         startedAt: turn.startedAt,
         finishedAt: turn.finishedAt,
       });

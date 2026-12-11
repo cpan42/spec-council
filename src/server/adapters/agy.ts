@@ -114,7 +114,7 @@ export class AgyAdapter implements AgentAdapter {
       }
     }
 
-    return { content, externalSessionId: parser.sessionId };
+    return { content, externalSessionId: parser.sessionId, servedModel: parser.servedModel };
   }
 }
 
@@ -140,6 +140,7 @@ export function parseAgyModels(stdout: string): AgentModelOption[] {
 
 export class AgyStreamParser {
   sessionId?: string;
+  servedModel?: string;
   errorMessage?: string;
   planArtifactPath?: string;
   private streamed = '';
@@ -163,6 +164,11 @@ export class AgyStreamParser {
     }
 
     if (evt.event === 'init') {
+      if (typeof evt.init?.model === 'string' && evt.init.model.trim()) {
+        const m = evt.init.model.trim();
+        this.servedModel = m;
+        this.cb.onServedModel?.(m);
+      }
       this.cb.onActivity?.({
         ts: Date.now(),
         kind: 'status',

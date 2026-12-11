@@ -16,6 +16,7 @@ describe('CLI Adapter read-only arg builders', () => {
     });
     expect(args).toContain('--permission-mode');
     expect(args).toContain('dontAsk');
+    expect(args).toContain('--strict-mcp-config');
     expect(args).toContain('--allowedTools');
     expect(args.join(' ')).toContain('WebSearch,WebFetch');
     expect(args).toContain('--disallowedTools');
@@ -39,6 +40,7 @@ describe('CLI Adapter read-only arg builders', () => {
     expect(initial).toContain('-s');
     expect(initial).toContain('read-only');
     expect(initial).toContain('approval_policy="never"');
+    expect(initial).toContain('mcp_servers={}');
     expect(initial.at(-1)).toBe('-');
 
     const resumed = adapter.buildArgs({
@@ -135,7 +137,7 @@ describe('CLI JSONL stream parsers', () => {
     expect(activities.some((a) => a.includes('Read: package.json'))).toBe(true);
   });
 
-  it('CodexStreamParser extracts thread_id, shell tool activity, and agent messages', () => {
+  it('CodexStreamParser demotes pre-tool narration into activities and keeps final agent_message clean', () => {
     const activities: string[] = [];
     let sid = '';
     const parser = new CodexStreamParser({
@@ -146,23 +148,31 @@ describe('CLI JSONL stream parsers', () => {
     parser.handle(JSON.stringify({ type: 'thread.started', thread_id: 'codex-thr-1' }));
     parser.handle(
       JSON.stringify({
+        type: 'item.completed',
+        item: { id: 'item_0', type: 'agent_message', text: "I'll inspect package.json first." },
+      }),
+    );
+    parser.handle(
+      JSON.stringify({
         type: 'item.started',
-        item: { id: 'item_0', type: 'command_execution', command: '/bin/zsh -lc "cat package.json"' },
+        item: { id: 'item_1', type: 'command_execution', command: '/bin/zsh -lc "cat package.json"' },
       }),
     );
     parser.handle(
       JSON.stringify({
         type: 'item.completed',
-        item: { id: 'item_1', type: 'agent_message', text: '# Architecture\nUse Hono.' },
+        item: { id: 'item_2', type: 'agent_message', text: '# Architecture\nUse Hono.' },
       }),
     );
 
     expect(sid).toBe('codex-thr-1');
     expect(parser.content).toBe('# Architecture\nUse Hono.');
+    expect(parser.content).not.toContain('inspect package.json');
+    expect(activities.some((a) => a.includes('inspect package.json'))).toBe(true);
     expect(activities.some((a) => a.includes('cat package.json'))).toBe(true);
   });
 
-  it('OpenCodeStreamParser extracts sessionID, tool_use, and text parts', () => {
+  it('OpenCodeStreamParser demotes tool-step narration and keeps only the final stop step content', () => {
     const activities: string[] = [];
     let sid = '';
     const parser = new OpenCodeStreamParser({
@@ -170,6 +180,15 @@ describe('CLI JSONL stream parsers', () => {
       onActivity: (a) => activities.push(a.summary),
     });
 
+    // Step 1: narration + tool call + tool-calls finish
+    parser.handle(JSON.stringify({ type: 'step_start', sessionID: 'ses_oc_1' }));
+    parser.handle(
+      JSON.stringify({
+        type: 'text',
+        sessionID: 'ses_oc_1',
+        part: { id: 'p0', type: 'text', text: "I'll check README first." },
+      }),
+    );
     parser.handle(
       JSON.stringify({
         type: 'tool_use',
@@ -178,16 +197,27 @@ describe('CLI JSONL stream parsers', () => {
       }),
     );
     parser.handle(
+      JSON.stringify({ type: 'step_finish', sessionID: 'ses_oc_1', part: { reason: 'tool-calls' } }),
+    );
+
+    // Step 2: clean final answer + stop finish
+    parser.handle(JSON.stringify({ type: 'step_start', sessionID: 'ses_oc_1' }));
+    parser.handle(
       JSON.stringify({
         type: 'text',
         sessionID: 'ses_oc_1',
-        part: { id: 'p1', type: 'text', text: 'Proposal from DeepSeek' },
+        part: { id: 'p1', type: 'text', text: '# Final Design\nProposal from DeepSeek' },
       }),
+    );
+    parser.handle(
+      JSON.stringify({ type: 'step_finish', sessionID: 'ses_oc_1', part: { reason: 'stop' } }),
     );
 
     expect(sid).toBe('ses_oc_1');
-    expect(parser.content).toBe('Proposal from DeepSeek');
-    expect(activities[0]).toContain('/repo/README.md');
+    expect(parser.content).toBe('# Final Design\nProposal from DeepSeek');
+    expect(parser.content).not.toContain('check README first');
+    expect(activities.some((a) => a.includes('check README first'))).toBe(true);
+    expect(activities.some((a) => a.includes('/repo/README.md'))).toBe(true);
   });
 
   it('AgyStreamParser extracts conversation_id, tool steps, text_delta, and plan artifact path', () => {
