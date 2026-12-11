@@ -4,6 +4,10 @@
 
 **零额外 API Key，直接复用你本机已登录的 Claude Code、Codex、OpenCode 与 Antigravity (`agy`)，在真实代码库上以严格只读模式并行会诊，经匿名盲审产出结构化 Tech Design Diff。**
 
+<p align="center">
+  <img src="./docs/demo.gif" alt="Spec Council 界面演示 — 配置阵容、左侧目录树阅读、多成员并排对比、Leader 盲审 Design Diff、浅色/深色主题与一键导出" width="100%" />
+</p>
+
 ---
 
 ## 为什么做 Spec Council？

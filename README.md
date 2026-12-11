@@ -4,6 +4,10 @@
 
 **Run Claude Code, Codex, OpenCode & Antigravity (`agy`) side-by-side in read-only mode over your real repository to produce blind-reviewed Tech Design Diffs — zero extra API keys required.**
 
+<p align="center">
+  <img src="./docs/demo.gif" alt="Spec Council Walkthrough — Setup, Sidebar Folder Tree, Split Compare, Blind Leader Design Diff, Light/Dark Theme, and Export Bundle" width="100%" />
+</p>
+
 ---
 
 ## Why Spec Council?
