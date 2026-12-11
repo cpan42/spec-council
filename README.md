@@ -1,8 +1,28 @@
-# Spec Council
+<div align="center">
+  <img src="./docs/logo.svg" alt="Spec Council Logo" width="88" height="88" />
+  <h1>Spec Council</h1>
+  <p><strong>Local-First Multi-Agent Deliberation &amp; Blind Design Diff Workbench</strong></p>
+  <p>
+    Run <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>OpenCode</strong>, <strong>Antigravity (<code>agy</code>)</strong> &amp; <strong>Cursor (<code>cursor-agent</code>)</strong> side-by-side in native read-only mode — zero extra API keys required.
+  </p>
 
-> **English** | [简体中文](./README.zh-CN.md)
+  <p>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-4f46e5?style=flat-square" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/Node-%3E%3D20-059669?style=flat-square&logo=node.js&logoColor=white" alt="Node >= 20" />
+    <img src="https://img.shields.io/badge/API%20Keys-Zero%20Extra-0284c7?style=flat-square" alt="Zero Extra API Keys" />
+    <img src="https://img.shields.io/badge/Isolation-Read--Only%20%2B%20Git%20Guard-10b981?style=flat-square" alt="Read-Only + Git Guard" />
+    <img src="https://img.shields.io/badge/CLIs-Claude%20%C2%B7%20Codex%20%C2%B7%20OpenCode%20%C2%B7%20Agy%20%C2%B7%20Cursor-6366f1?style=flat-square" alt="5 Supported CLIs" />
+  </p>
 
-**Run Claude Code, Codex, OpenCode, Antigravity (`agy`) & Cursor (`cursor-agent`) side-by-side in read-only mode over your real repository to produce blind-reviewed Tech Design Diffs — zero extra API keys required.**
+  <p>
+    <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <a href="#use-cases">Use Cases</a> ·
+    <a href="#how-it-works-under-the-hood">How It Works</a> ·
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="./docs/DESIGN.md">Design &amp; Security</a>
+  </p>
+</div>
 
 <p align="center">
   <img src="./docs/demo.gif" alt="Spec Council Walkthrough — Setup, Sidebar Folder Tree, Split Compare, Blind Leader Design Diff, Light/Dark Theme, and Export Bundle" width="100%" />

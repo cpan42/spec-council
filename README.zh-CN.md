@@ -1,8 +1,28 @@
-# Spec Council
+<div align="center">
+  <img src="./docs/logo.svg" alt="Spec Council Logo" width="88" height="88" />
+  <h1>Spec Council</h1>
+  <p><strong>本地优先的多 Agent 并行会诊与匿名 Design Diff 工作台</strong></p>
+  <p>
+    零额外 API Key，直接复用本机已登录的 <strong>Claude Code</strong>、<strong>Codex</strong>、<strong>OpenCode</strong>、<strong>Antigravity (<code>agy</code>)</strong> 与 <strong>Cursor (<code>cursor-agent</code>)</strong>，在真实代码库或独立研究模式中并行评审与交叉盲审。
+  </p>
 
-> [English](./README.md) | **简体中文**
+  <p>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-4f46e5?style=flat-square" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/Node-%3E%3D20-059669?style=flat-square&logo=node.js&logoColor=white" alt="Node >= 20" />
+    <img src="https://img.shields.io/badge/API%20Key-%E9%9B%B6%E9%A2%9D%E5%A4%96%E9%85%8D%E7%BD%AE-0284c7?style=flat-square" alt="零额外 API Key" />
+    <img src="https://img.shields.io/badge/%E5%AE%89%E5%85%A8%E9%9A%94%E7%A6%BB-%E5%8E%9F%E7%94%9F%E5%8F%AA%E8%AF%BB%20%2B%20Git%20Guard-10b981?style=flat-square" alt="原生只读 + Git Guard" />
+    <img src="https://img.shields.io/badge/%E6%94%AF%E6%8C%81%20CLI-Claude%20%C2%B7%20Codex%20%C2%B7%20OpenCode%20%C2%B7%20Agy%20%C2%B7%20Cursor-6366f1?style=flat-square" alt="支持 5 款 CLI" />
+  </p>
 
-**零额外 API Key，直接复用你本机已登录的 Claude Code、Codex、OpenCode、Antigravity (`agy`) 与 Cursor (`cursor-agent`)，在真实代码库上以严格只读模式并行会诊，经匿名盲审产出结构化 Tech Design Diff。**
+  <p>
+    <a href="./README.md">English</a> · <strong>简体中文</strong>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <a href="#典型应用场景use-cases">应用场景</a> ·
+    <a href="#工作原理under-the-hood">工作原理</a> ·
+    <a href="#快速开始">快速开始</a> ·
+    <a href="./docs/DESIGN.md">架构与安全设计</a>
+  </p>
+</div>
 
 <p align="center">
   <img src="./docs/demo.gif" alt="Spec Council 界面演示 — 配置阵容、左侧目录树阅读、多成员并排对比、Leader 盲审 Design Diff、浅色/深色主题与一键导出" width="100%" />

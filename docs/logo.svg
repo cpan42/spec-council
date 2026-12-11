@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="sc-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="52%" stop-color="#4338ca" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <radialGradient id="sc-glow" cx="50%" cy="22%" r="65%">
+      <stop offset="0%" stop-color="#c7d2fe" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#4338ca" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="sc-stroke" x1="24" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#c7d2fe" />
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle app badge -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#sc-bg)" />
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#sc-glow)" />
+  <rect x="5.5" y="5.5" width="117" height="117" rx="26.5" stroke="#c7d2fe" stroke-opacity="0.35" stroke-width="2" />
+
+  <!-- Subtle council triad nodes (multi-agent convergence) -->
+  <circle cx="40" cy="30" r="3.2" fill="#a5b4fc" fill-opacity="0.85" />
+  <circle cx="64" cy="23" r="3.8" fill="#ffffff" />
+  <circle cx="88" cy="30" r="3.2" fill="#a5b4fc" fill-opacity="0.85" />
+
+  <!-- Balance scales (Spec Council emblem) -->
+  <g transform="translate(22 28) scale(3.5)" stroke="url(#sc-stroke)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+    <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+    <path d="M7 21h10" />
+    <path d="M12 3v18" />
+    <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
+  </g>
+</svg>
