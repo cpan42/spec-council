@@ -92,6 +92,7 @@ export interface LeaderTurn {
   id: string;
   role: 'user' | 'leader';
   content: string;
+  images?: AttachedImage[];
   status?: RunStatus;
   activities?: ToolActivity[];
   gitGuard?: GitGuardReport;

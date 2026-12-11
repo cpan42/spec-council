@@ -122,6 +122,7 @@ export function createSessionRoutes(
         c.req.param('id'),
         c.req.param('reviewId'),
         String(body.prompt ?? ''),
+        Array.isArray(body.images) ? body.images : undefined,
       );
       return c.json({ turn }, 201);
     } catch (err) {

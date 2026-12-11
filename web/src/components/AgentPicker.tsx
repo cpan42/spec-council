@@ -136,7 +136,7 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
       <div className="min-h-[44px] rounded-lg border border-zinc-800 bg-zinc-900/60 p-2">
         {selected.length === 0 ? (
           <p className="px-1 py-1 text-xs text-zinc-500">
-            No members selected yet. Click models below to add — you can add the same Agent multiple times with different models.
+            No members selected yet. Click models below to select or unselect — you can pick multiple models under the same CLI.
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">

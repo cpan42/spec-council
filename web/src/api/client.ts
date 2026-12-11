@@ -139,12 +139,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  followUpLeader: (sessionId: string, reviewId: string, prompt: string) =>
+  followUpLeader: (sessionId: string, reviewId: string, prompt: string, images?: AttachedImage[]) =>
     request<{ turn: LeaderTurn }>(
       `/api/sessions/${encodeURIComponent(sessionId)}/reviews/${encodeURIComponent(reviewId)}/followup`,
       {
         method: 'POST',
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ prompt, ...(images?.length ? { images } : {}) }),
       },
     ),
 

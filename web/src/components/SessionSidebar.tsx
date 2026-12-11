@@ -109,7 +109,7 @@ export function SessionSidebar({
           </div>
           <div>
             <h1 className="text-sm font-semibold tracking-tight text-zinc-100">Spec Council</h1>
-            <p className="text-[10px] text-zinc-500">Read-Only Multi-Agent Design</p>
+            <p className="text-[10px] text-zinc-500">Read-Only Multi-Agent Council</p>
           </div>
         </div>
         <button

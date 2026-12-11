@@ -463,18 +463,26 @@ export class CouncilOrchestrator {
   }
 
   /** Continue interactive follow-up conversation with a chosen Leader using native session resume. */
-  async followUpLeader(sessionId: string, reviewId: string, prompt: string): Promise<LeaderTurn> {
+  async followUpLeader(
+    sessionId: string,
+    reviewId: string,
+    prompt: string,
+    images?: AttachedImage[],
+  ): Promise<LeaderTurn> {
     const session = await this.getSession(sessionId);
     if (!session) throw new Error(`Session not found: ${sessionId}`);
     const review = session.leaderReviews.find((r) => r.id === reviewId);
     if (!review) throw new Error(`Leader review not found: ${reviewId}`);
+    const validImages = images?.filter((img) => img && typeof img.localPath === 'string' && img.localPath.trim());
     const trimmed = prompt.trim();
-    if (!trimmed) throw new Error('Follow-up prompt cannot be empty');
+    if (!trimmed && !validImages?.length) throw new Error('Follow-up prompt or image is required');
+    const content = trimmed || 'Please inspect and respond to the attached image(s).';
 
     const userTurn: LeaderTurn = {
       id: `lu_${randomUUID().slice(0, 6)}`,
       role: 'user',
-      content: trimmed,
+      content,
+      ...(validImages?.length ? { images: validImages } : {}),
       ts: Date.now(),
     };
     const replyTurn: LeaderTurn = {
@@ -493,13 +501,19 @@ export class CouncilOrchestrator {
 
     // If native session resume ID wasn't captured for some reason, inline the prior leader response as context
     const effectivePrompt = review.leader.externalSessionId
-      ? trimmed
+      ? content
       : `Context — your previous synthesis:\n\n${review.turns
           .filter((t) => t.role === 'leader' && t.id !== replyTurn.id && t.content)
           .map((t) => t.content)
-          .join('\n\n')}\n\n---\n\nUser follow-up:\n${trimmed}`;
+          .join('\n\n')}\n\n---\n\nUser follow-up:\n${content}`;
 
-    void this.executeLeaderTurn(session, review, replyTurn, effectivePrompt);
+    void this.executeLeaderTurn(
+      session,
+      review,
+      replyTurn,
+      effectivePrompt,
+      validImages?.map((img) => img.localPath),
+    );
     return replyTurn;
   }
 
@@ -543,6 +557,7 @@ export class CouncilOrchestrator {
 
     const turnIdx = review.turns.indexOf(lastLeaderTurn);
     let prompt: string;
+    let followUpImagePaths: string[] | undefined;
     if (turnIdx === 0) {
       // Retrying initial Judge Diff turn: rebuild full prompt using the same review settings
       const includePartial = Boolean(review.participantManifest?.some((m) => m.partial));
@@ -561,6 +576,7 @@ export class CouncilOrchestrator {
       // Retrying a follow-up turn: find the preceding user message
       const prevUser = [...review.turns.slice(0, turnIdx)].reverse().find((t) => t.role === 'user');
       if (!prevUser) throw new Error('Could not find preceding user prompt to retry');
+      followUpImagePaths = prevUser.images?.map((img) => img.localPath).filter(Boolean);
       prompt = review.leader.externalSessionId
         ? prevUser.content
         : `Context — your previous synthesis:\n\n${review.turns
@@ -590,7 +606,7 @@ export class CouncilOrchestrator {
     });
     this.scheduleSave(session, true);
 
-    void this.executeLeaderTurn(session, review, lastLeaderTurn, prompt);
+    void this.executeLeaderTurn(session, review, lastLeaderTurn, prompt, followUpImagePaths);
     return lastLeaderTurn;
   }
 
@@ -599,6 +615,7 @@ export class CouncilOrchestrator {
     review: LeaderReview,
     turn: LeaderTurn,
     prompt: string,
+    explicitImagePaths?: string[],
   ): Promise<void> {
     const runKey = `leader:${session.id}:${review.id}:${turn.id}`;
     this.activeRuns.get(runKey)?.abort();
@@ -633,12 +650,15 @@ export class CouncilOrchestrator {
     try {
       const adapter = this.registry.get(review.leader.agentId);
       const effectiveWorkspace = session.workspacePath || this.store.emptyWorkspaceDir;
-      // On initial Leader evaluation, also pass any images attached in included rounds so the Leader can verify visual claims
-      const leaderImagePaths = !review.leader.externalSessionId
-        ? session.rounds
-            .filter((r) => !review.includedRoundIds.length || review.includedRoundIds.includes(r.id))
-            .flatMap((r) => r.images?.map((img) => img.localPath) ?? [])
-        : [];
+      // On initial Leader evaluation, also pass any images attached in included rounds; on follow-ups, pass newly attached images
+      const leaderImagePaths =
+        explicitImagePaths && explicitImagePaths.length > 0
+          ? explicitImagePaths
+          : !review.leader.externalSessionId
+            ? session.rounds
+                .filter((r) => !review.includedRoundIds.length || review.includedRoundIds.includes(r.id))
+                .flatMap((r) => r.images?.map((img) => img.localPath) ?? [])
+            : [];
       const result = await adapter.run(
         {
           workspacePath: effectiveWorkspace,

@@ -607,7 +607,7 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
           selected={selectedMembers}
           onChange={setSelectedMembers}
           title="2. Select Council Members (Agent × Model)"
-          subtitle="Pick any combination of local CLI agents. You can add the same agent multiple times with different models (e.g. OpenCode with DeepSeek, Kimi, GLM, or Cursor with Claude, GPT, Gemini)."
+          subtitle="Pick any combination of local CLI agents. You can select multiple models under the same CLI (e.g. OpenCode, Cursor, or Pi)."
         />
       </section>
 

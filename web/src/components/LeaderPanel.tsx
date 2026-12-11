@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -9,6 +9,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  ImagePlus,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -20,13 +21,14 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import type { AgentInfo, CouncilSession, LeaderReview } from '@shared/types';
+import type { AgentInfo, AttachedImage, CouncilSession, LeaderReview } from '@shared/types';
 import { api } from '../api/client';
 import { buildLeaderPath, buildMemberPath } from '../hooks/useRoute';
 import { AgentPicker, type SelectedAgentMember } from './AgentPicker';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExpandableComposerModal } from './ExpandableComposerModal';
 import { MarkdownView } from './MarkdownView';
+import { extractPastedImages, ImageThumbnailStrip, PromptDisplay } from './PromptDisplay';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
 interface LeaderLauncherProps {
@@ -102,10 +104,10 @@ export function LeaderLauncher({
         <div>
           <h3 className="flex items-center gap-2 text-lg font-semibold text-zinc-100">
             <Scale className="h-5 w-5 text-indigo-400" />
-            Run New Leader Review & Design Diff
+            Run New Leader Review &amp; Synthesis
           </h3>
           <p className="mt-1 text-xs text-zinc-400">
-            Select 1 or multiple Leaders (using local CLI subscriptions) to anonymously compare proposals, surface unique risks & kill criteria, and synthesize the final Tech Design.
+            Select 1 or multiple Leaders (using local CLI subscriptions) to compare all responses, surface unique blind spots &amp; trade-offs, and synthesize the strongest answer.
           </p>
         </div>
 
@@ -225,7 +227,7 @@ export function LeaderLauncher({
               <Scale className="h-3.5 w-3.5" />
               {runningJudge
                 ? 'Launching Leader(s)…'
-                : `Run ${selectedLeaders.length > 1 ? `${selectedLeaders.length} Leaders` : 'Leader'} Design Diff`}
+                : `Run ${selectedLeaders.length > 1 ? `${selectedLeaders.length} Leaders` : 'Leader'} Review`}
             </button>
           </div>
         </div>
@@ -244,7 +246,7 @@ export function LeaderLauncher({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Scale className="h-4 w-4 text-indigo-400" />
-                <span className="text-sm font-semibold text-zinc-100">Customize Judge &amp; Design Diff Prompt</span>
+                <span className="text-sm font-semibold text-zinc-100">Leader Review Prompt</span>
                 <span className="font-mono text-[11px] text-zinc-500">
                   {judgePrompt.length.toLocaleString()} chars
                 </span>
@@ -313,7 +315,7 @@ export function LeaderLauncher({
                   <Scale className="h-3.5 w-3.5" />
                   {runningJudge
                     ? 'Launching Leader(s)…'
-                    : `Run ${selectedLeaders.length > 1 ? `${selectedLeaders.length} Leaders` : 'Leader'} Design Diff`}
+                    : `Run ${selectedLeaders.length > 1 ? `${selectedLeaders.length} Leaders` : 'Leader'} Review`}
                 </button>
               </div>
             </div>
@@ -335,13 +337,37 @@ interface LeaderReaderProps {
 export function LeaderReader({ session, review, onExport, onDeleted, onNavigate }: LeaderReaderProps) {
   const [viewMode, setViewMode] = useState<'preview' | 'raw'>('preview');
   const [revealMapping, setRevealMapping] = useState(true);
+  const [showJudgePrompt, setShowJudgePrompt] = useState(false);
   const [expandedActivityTurnId, setExpandedActivityTurnId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   const [chatInput, setChatInput] = useState('');
+  const [chatImages, setChatImages] = useState<AttachedImage[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [chatExpanded, setChatExpanded] = useState(false);
   const [sending, setSending] = useState(false);
   const [chatErr, setChatErr] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const firstRound = session.rounds[0];
+
+  const handleUploadImages = async (files: File[]) => {
+    if (files.length === 0) return;
+    setUploadingImage(true);
+    setChatErr(null);
+    try {
+      const uploaded: AttachedImage[] = [];
+      for (const f of files) {
+        const { image } = await api.uploadImage(f);
+        uploaded.push(image);
+      }
+      setChatImages((prev) => [...prev, ...uploaded]);
+    } catch (err) {
+      setChatErr((err as Error).message);
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const lastTurn = review.turns[review.turns.length - 1];
   const isRunning =
@@ -364,12 +390,18 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
   };
 
   const handleSendChat = async () => {
-    if (!chatInput.trim()) return;
+    if (!chatInput.trim() && chatImages.length === 0) return;
     setSending(true);
     setChatErr(null);
     try {
-      await api.followUpLeader(session.id, review.id, chatInput.trim());
+      await api.followUpLeader(
+        session.id,
+        review.id,
+        chatInput.trim(),
+        chatImages.length > 0 ? chatImages : undefined,
+      );
       setChatInput('');
+      setChatImages([]);
     } catch (err) {
       setChatErr((err as Error).message);
     } finally {
@@ -530,6 +562,41 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
       {/* Generous full-height reading canvas */}
       <div className="flex-1 overflow-y-auto px-6 py-6">
         <div className="mx-auto max-w-4xl space-y-6">
+          {/* Transparent context card: Original Prompt + optional Leader Review instructions */}
+          {firstRound && (
+            <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/50 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                <span>
+                  Original Prompt · {Object.keys(review.proposalMapping).length} proposal(s) across{' '}
+                  {review.includedRoundIds.length || session.rounds.length} round(s)
+                </span>
+                {review.judgePrompt && (
+                  <button
+                    type="button"
+                    onClick={() => setShowJudgePrompt((v) => !v)}
+                    className="inline-flex items-center gap-1 normal-case tracking-normal text-[11px] font-medium text-indigo-400 hover:text-indigo-300"
+                  >
+                    {showJudgePrompt ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                    {showJudgePrompt ? 'Hide Leader Prompt' : 'View Leader Prompt'}
+                  </button>
+                )}
+              </div>
+              <div className="mt-1.5">
+                <PromptDisplay prompt={firstRound.prompt} images={firstRound.images} />
+              </div>
+              {showJudgePrompt && review.judgePrompt && (
+                <div className="mt-3 border-t border-zinc-800/80 pt-2.5">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Leader Review Instructions
+                  </div>
+                  <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-[11px] leading-relaxed text-zinc-300">
+                    {review.judgePrompt}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+
           {review.turns.map((turn, idx) => {
             const activities = turn.activities ?? [];
             const expanded = expandedActivityTurnId === turn.id;
@@ -540,7 +607,9 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
                       Your Follow-up to Leader
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-zinc-100">{turn.content}</p>
+                    <div className="mt-1">
+                      <PromptDisplay prompt={turn.content} images={turn.images} />
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -612,9 +681,36 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
 
       {/* Bottom interactive follow-up input */}
       <div className="shrink-0 border-t border-zinc-800 bg-zinc-900/50 px-6 py-3">
-        <div className="mx-auto max-w-4xl">
-          {chatErr && <div className="mb-1.5 text-xs text-red-400">{chatErr}</div>}
+        <div className="mx-auto max-w-4xl space-y-2">
+          {chatErr && <div className="text-xs text-red-400">{chatErr}</div>}
+          {chatImages.length > 0 && (
+            <ImageThumbnailStrip
+              images={chatImages}
+              size="sm"
+              onRemove={(id) => setChatImages((prev) => prev.filter((img) => img.id !== id))}
+            />
+          )}
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) void handleUploadImages(Array.from(e.target.files));
+              e.target.value = '';
+            }}
+          />
           <div className="flex items-end gap-2">
+            <button
+              type="button"
+              disabled={isRunning || uploadingImage}
+              onClick={() => imageInputRef.current?.click()}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-400 transition hover:border-indigo-500/60 hover:text-indigo-200 disabled:opacity-45"
+              title="Attach image (or press ⌘V to paste screenshot)"
+            >
+              <ImagePlus className="h-4 w-4" />
+            </button>
             <button
               type="button"
               disabled={isRunning}
@@ -627,6 +723,13 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
             <textarea
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
+              onPaste={(e) => {
+                const pasted = extractPastedImages(e);
+                if (pasted.length > 0) {
+                  e.preventDefault();
+                  void handleUploadImages(pasted);
+                }
+              }}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                   e.preventDefault();
@@ -635,12 +738,12 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
               }}
               rows={2}
               disabled={isRunning}
-              placeholder="Follow up with this Leader (preserves conversation context · ⌘↵ to send)…"
+              placeholder="Follow up with this Leader (⌘V to paste screenshot · ⌘↵ to send)…"
               className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
             />
             <button
               type="button"
-              disabled={sending || isRunning || !chatInput.trim()}
+              disabled={sending || isRunning || uploadingImage || (!chatInput.trim() && chatImages.length === 0)}
               onClick={() => void handleSendChat()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -656,11 +759,15 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
           title={`Follow-up to Leader (${review.leader.label})`}
           value={chatInput}
           onChange={setChatInput}
-          placeholder="Follow up with this Leader (preserves conversation context)…"
+          placeholder="Follow up with this Leader (⌘V to paste screenshot)…"
           submitLabel="Send"
-          canSubmit={!sending && !isRunning && Boolean(chatInput.trim())}
+          canSubmit={!sending && !isRunning && !uploadingImage && (Boolean(chatInput.trim()) || chatImages.length > 0)}
           onSubmit={() => void handleSendChat()}
           onClose={() => setChatExpanded(false)}
+          images={chatImages}
+          uploadingImage={uploadingImage}
+          onUploadImages={(files) => void handleUploadImages(files)}
+          onRemoveImage={(id) => setChatImages((prev) => prev.filter((img) => img.id !== id))}
           error={chatErr}
         />
       )}
@@ -720,6 +827,16 @@ export function LeaderCompareBoard({ session, onExportReview, onNavigate }: Lead
           </button>
         </div>
       </div>
+
+      {/* Original prompt context strip */}
+      {session.rounds[0] && (
+        <div className="shrink-0 border-b border-zinc-800/70 bg-zinc-950/70 px-5 py-2.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Original Prompt</div>
+          <div className="mt-0.5">
+            <PromptDisplay prompt={session.rounds[0].prompt} images={session.rounds[0].images} compact />
+          </div>
+        </div>
+      )}
 
       {/* Side-by-side grid */}
       <div className="flex-1 overflow-y-auto p-4">
@@ -823,8 +940,8 @@ export function LeaderCompareBoard({ session, onExportReview, onNavigate }: Lead
                     <div key={turn.id}>
                       {turn.role === 'user' ? (
                         <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-zinc-100">
-                          <span className="text-[10px] font-semibold uppercase text-indigo-300">Follow-up: </span>
-                          {turn.content}
+                          <div className="mb-0.5 text-[10px] font-semibold uppercase text-indigo-300">Follow-up</div>
+                          <PromptDisplay prompt={turn.content} images={turn.images} />
                         </div>
                       ) : (
                         <>

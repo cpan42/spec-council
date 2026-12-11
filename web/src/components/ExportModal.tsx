@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, Code2, Copy, Download, Eye, FileCheck2, FileText, Folder, FolderOutput, X } from 'lucide-react';
+import { Check, Code2, Copy, Download, Eye, FileCheck2, FileText, Folder, FolderOpen, FolderOutput, X } from 'lucide-react';
 import type { CouncilSession } from '@shared/types';
 import { api } from '../api/client';
+import { FolderBrowserModal } from './FolderBrowserModal';
 import { MarkdownView } from './MarkdownView';
 
 interface ExportModalProps {
@@ -28,6 +29,15 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
   const [includeRawProposals, setIncludeRawProposals] = useState(true);
   const [outputDir, setOutputDir] = useState('');
   const [userEditedDir, setUserEditedDir] = useState(false);
+  const [showFolderBrowser, setShowFolderBrowser] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !showFolderBrowser) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, showFolderBrowser]);
   const [files, setFiles] = useState<ExportFile[]>([]);
   const [activeFilePath, setActiveFilePath] = useState('design.md');
   const [previewMode, setPreviewMode] = useState<'preview' | 'raw'>('preview');
@@ -117,13 +127,19 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-      <div className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-800 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <FolderOutput className="h-4 w-4 text-indigo-400" />
-            <h3 className="text-sm font-semibold text-zinc-100">Export Tech Design Bundle</h3>
+            <h3 className="text-sm font-semibold text-zinc-100">Export Session Bundle</h3>
             <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
               {files.length} {files.length === 1 ? 'file' : 'files'}
             </span>
@@ -322,8 +338,17 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
                 setOutputDir(e.target.value);
               }}
               placeholder="spec-council/20261211-161530"
-              className="min-w-[260px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              className="min-w-[240px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={() => setShowFolderBrowser(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-indigo-500/60 hover:text-indigo-200"
+              title="Browse local folder"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-indigo-400" />
+              Browse…
+            </button>
             <button
               type="button"
               onClick={() => void handleSave()}
@@ -336,6 +361,17 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
           </div>
         </div>
       </div>
+
+      {showFolderBrowser && (
+        <FolderBrowserModal
+          initialPath={session.workspacePath || ''}
+          onSelect={(dir) => {
+            setUserEditedDir(true);
+            setOutputDir(dir);
+          }}
+          onClose={() => setShowFolderBrowser(false)}
+        />
+      )}
     </div>
   );
 }
