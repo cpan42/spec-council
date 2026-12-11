@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, FolderGit2, Users, Wifi, WifiOff } from 'lucide-react';
+import { Download, FolderGit2, HelpCircle, Users, Wifi, WifiOff } from 'lucide-react';
 import type { AgentInfo, CouncilSession, SessionSummary } from '@shared/types';
 import { api } from './api/client';
 import { CouncilSetup } from './components/CouncilSetup';
 import { ExportModal } from './components/ExportModal';
+import { HelpModal } from './components/HelpModal';
 import { LeaderCompareBoard, LeaderLauncher, LeaderReader } from './components/LeaderPanel';
 import { MemberReader } from './components/MemberReader';
 import { ResponseBoard } from './components/ResponseBoard';
@@ -29,6 +30,7 @@ export function App() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [exportReviewId, setExportReviewId] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -212,12 +214,24 @@ export function App() {
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {!activeSessionId ? (
-          <div className="flex-1 overflow-y-auto">
-            <CouncilSetup
-              agents={agents}
-              defaultWorkspacePath={defaultWorkspacePath}
-              onSessionCreated={handleSessionCreated}
-            />
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-end border-b border-zinc-800/70 bg-zinc-950 px-6 py-2.5">
+              <button
+                type="button"
+                onClick={() => setShowHelp(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-indigo-500/50 hover:text-indigo-200"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                Help
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <CouncilSetup
+                agents={agents}
+                defaultWorkspacePath={defaultWorkspacePath}
+                onSessionCreated={handleSessionCreated}
+              />
+            </div>
           </div>
         ) : notFound ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-zinc-400">
@@ -260,17 +274,28 @@ export function App() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setExportReviewId(route.page === 'session' && route.view === 'leader' ? route.reviewId : null);
-                  setShowExport(true);
-                }}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-indigo-500/50 hover:text-indigo-200"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Export Bundle
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportReviewId(route.page === 'session' && route.view === 'leader' ? route.reviewId : null);
+                    setShowExport(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-indigo-500/50 hover:text-indigo-200"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export Bundle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowHelp(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-indigo-500/50 hover:text-indigo-200"
+                  title="Workflow Guide / 使用指南"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                  Help
+                </button>
+              </div>
             </header>
 
             <div className="min-h-0 flex-1 overflow-hidden">{renderSessionContent(session)}</div>
@@ -285,6 +310,8 @@ export function App() {
           onClose={() => setShowExport(false)}
         />
       )}
+
+      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>
   );
 }
