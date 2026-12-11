@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { Check, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import type { AgentId, AgentInfo, AgentModelOption } from '@shared/types';
 import { AgentBadge } from './StatusBadge';
 
@@ -97,6 +97,7 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
 
   const addMember = (agent: AgentInfo, modelId: string) => {
     const cleanModel = modelId.trim() || 'default';
+    if (selected.some((s) => s.agentId === agent.id && s.model === cleanModel)) return;
     const shortModel = cleanModel.includes('/') ? cleanModel.split('/').pop()! : cleanModel;
     const label = cleanModel === 'default' ? `${agent.name} · default` : `${agent.name} · ${shortModel}`;
     const item: SelectedAgentMember = {
@@ -106,6 +107,16 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
       label,
     };
     onChange([...selected, item]);
+  };
+
+  const toggleMember = (agent: AgentInfo, modelId: string) => {
+    const cleanModel = modelId.trim() || 'default';
+    const exists = selected.some((s) => s.agentId === agent.id && s.model === cleanModel);
+    if (exists) {
+      onChange(selected.filter((s) => !(s.agentId === agent.id && s.model === cleanModel)));
+    } else {
+      addMember(agent, cleanModel);
+    }
   };
 
   const removeMember = (key: string) => {
@@ -210,27 +221,26 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
                   <div className="flex flex-wrap items-center gap-1.5">
                     {defaultOption &&
                       (() => {
-                        const count = selected.filter(
+                        const isPicked = selected.some(
                           (s) => s.agentId === activeAgent.id && s.model === defaultOption.id,
-                        ).length;
+                        );
                         return (
                           <button
                             type="button"
-                            onClick={() => addMember(activeAgent, defaultOption.id)}
+                            onClick={() => toggleMember(activeAgent, defaultOption.id)}
                             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
-                              count > 0
-                                ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                              isPicked
+                                ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30'
                                 : 'border-zinc-700/70 bg-zinc-950/70 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100'
                             }`}
-                            title={defaultOption.label}
+                            title={isPicked ? `Remove ${defaultOption.id}` : defaultOption.label}
                           >
-                            <Plus className="h-3 w-3 opacity-70" />
-                            <span className="font-mono text-[11px]">{defaultOption.id}</span>
-                            {count > 0 && (
-                              <span className="ml-0.5 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
-                                ×{count}
-                              </span>
+                            {isPicked ? (
+                              <Check className="h-3 w-3 text-indigo-300" />
+                            ) : (
+                              <Plus className="h-3 w-3 opacity-70" />
                             )}
+                            <span className="font-mono text-[11px]">{defaultOption.id}</span>
                           </button>
                         );
                       })()}
@@ -287,31 +297,30 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
                       </div>
                       <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto p-2 sm:grid-cols-2 lg:grid-cols-3">
                         {visibleFamilyGroups[0].models.map((m) => {
-                          const count = selected.filter(
+                          const isPicked = selected.some(
                             (s) => s.agentId === activeAgent.id && s.model === m.id,
-                          ).length;
+                          );
                           const displayName = m.id.includes('/') ? m.id.split('/').slice(1).join('/') : m.id;
                           return (
                             <button
                               key={m.id}
                               type="button"
-                              onClick={() => addMember(activeAgent, m.id)}
+                              onClick={() => toggleMember(activeAgent, m.id)}
                               className={`flex w-full items-center justify-between gap-1.5 rounded border px-2 py-1 text-left text-xs transition ${
-                                count > 0
-                                  ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                                isPicked
+                                  ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30'
                                   : 'border-transparent bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-zinc-100'
                               }`}
-                              title={`${m.label} (${m.id})`}
+                              title={`${isPicked ? 'Click to unselect' : 'Click to select'}: ${m.label} (${m.id})`}
                             >
-                              <span className="flex min-w-0 items-center gap-1">
-                                <Plus className="h-3 w-3 shrink-0 opacity-60" />
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                {isPicked ? (
+                                  <Check className="h-3 w-3 shrink-0 text-indigo-300" />
+                                ) : (
+                                  <Plus className="h-3 w-3 shrink-0 opacity-60" />
+                                )}
                                 <span className="truncate font-mono text-[11px]">{displayName}</span>
                               </span>
-                              {count > 0 && (
-                                <span className="shrink-0 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
-                                  ×{count}
-                                </span>
-                              )}
                             </button>
                           );
                         })}
@@ -334,31 +343,30 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
                           </div>
                           <div className="max-h-56 space-y-1 overflow-y-auto p-1.5">
                             {models.map((m) => {
-                              const count = selected.filter(
+                              const isPicked = selected.some(
                                 (s) => s.agentId === activeAgent.id && s.model === m.id,
-                              ).length;
+                              );
                               const displayName = m.id.includes('/') ? m.id.split('/').slice(1).join('/') : m.id;
                               return (
                                 <button
                                   key={m.id}
                                   type="button"
-                                  onClick={() => addMember(activeAgent, m.id)}
+                                  onClick={() => toggleMember(activeAgent, m.id)}
                                   className={`flex w-full items-center justify-between gap-1.5 rounded border px-2 py-1 text-left text-xs transition ${
-                                    count > 0
-                                      ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                                    isPicked
+                                      ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30'
                                       : 'border-transparent bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-zinc-100'
                                   }`}
-                                  title={`${m.label} (${m.id})`}
+                                  title={`${isPicked ? 'Click to unselect' : 'Click to select'}: ${m.label} (${m.id})`}
                                 >
-                                  <span className="flex min-w-0 items-center gap-1">
-                                    <Plus className="h-3 w-3 shrink-0 opacity-60" />
+                                  <span className="flex min-w-0 items-center gap-1.5">
+                                    {isPicked ? (
+                                      <Check className="h-3 w-3 shrink-0 text-indigo-300" />
+                                    ) : (
+                                      <Plus className="h-3 w-3 shrink-0 opacity-60" />
+                                    )}
                                     <span className="truncate font-mono text-[11px]">{displayName}</span>
                                   </span>
-                                  {count > 0 && (
-                                    <span className="shrink-0 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
-                                      ×{count}
-                                    </span>
-                                  )}
                                 </button>
                               );
                             })}
@@ -376,26 +384,25 @@ export function AgentPicker({ agents, selected, onChange, title, subtitle }: Age
             ) : (
               <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pr-1">
                 {filteredModels.map((m) => {
-                  const count = selected.filter((s) => s.agentId === activeAgent.id && s.model === m.id).length;
+                  const isPicked = selected.some((s) => s.agentId === activeAgent.id && s.model === m.id);
                   return (
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => addMember(activeAgent, m.id)}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition ${
-                        count > 0
-                          ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                      onClick={() => toggleMember(activeAgent, m.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+                        isPicked
+                          ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30'
                           : 'border-zinc-700/70 bg-zinc-950/70 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100'
                       }`}
-                      title={`Add ${activeAgent.name} (${m.id})`}
+                      title={`${isPicked ? 'Remove' : 'Add'} ${activeAgent.name} (${m.id})`}
                     >
-                      <Plus className="h-3 w-3 opacity-70" />
-                      <span className="font-mono text-[11px]">{m.id}</span>
-                      {count > 0 && (
-                        <span className="ml-0.5 rounded bg-indigo-500/30 px-1 text-[10px] font-semibold">
-                          ×{count}
-                        </span>
+                      {isPicked ? (
+                        <Check className="h-3 w-3 text-indigo-300" />
+                      ) : (
+                        <Plus className="h-3 w-3 opacity-70" />
                       )}
+                      <span className="font-mono text-[11px]">{m.id}</span>
                     </button>
                   );
                 })}
