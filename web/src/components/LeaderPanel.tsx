@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   Maximize2,
+  Minimize2,
   RotateCcw,
   Scale,
   Send,
@@ -45,12 +46,22 @@ export function LeaderLauncher({
   const [includePartialResponses, setIncludePartialResponses] = useState(false);
   const [judgePrompt, setJudgePrompt] = useState(defaultJudgePrompt);
   const [showPromptEditor, setShowPromptEditor] = useState(false);
+  const [promptExpanded, setPromptExpanded] = useState(false);
   const [runningJudge, setRunningJudge] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (defaultJudgePrompt && !judgePrompt) setJudgePrompt(defaultJudgePrompt);
   }, [defaultJudgePrompt]);
+
+  useEffect(() => {
+    if (!promptExpanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPromptExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [promptExpanded]);
 
   const completedMembersCount = session.members.filter((m) =>
     session.rounds.some((r) => r.responses[m.id]?.status === 'done' && r.responses[m.id]?.content.trim()),
@@ -151,12 +162,43 @@ export function LeaderLauncher({
           </div>
 
           {showPromptEditor && (
-            <textarea
-              value={judgePrompt}
-              onChange={(e) => setJudgePrompt(e.target.value)}
-              rows={10}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:border-indigo-500 focus:outline-none"
-            />
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-400">
+                  Judge &amp; Design Diff Prompt
+                  <span className="ml-2 font-mono text-zinc-500">
+                    {judgePrompt.length.toLocaleString()} chars
+                  </span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {defaultJudgePrompt && judgePrompt !== defaultJudgePrompt && (
+                    <button
+                      type="button"
+                      onClick={() => setJudgePrompt(defaultJudgePrompt)}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Reset Default
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPromptExpanded(true)}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+                    title="Expand Judge Prompt to full-screen editor"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    Expand
+                  </button>
+                </div>
+              </div>
+              <textarea
+                value={judgePrompt}
+                onChange={(e) => setJudgePrompt(e.target.value)}
+                rows={12}
+                className="min-h-[240px] w-full resize-y rounded-lg border border-zinc-700 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
           )}
 
           {error && (
@@ -188,6 +230,87 @@ export function LeaderLauncher({
           </div>
         </div>
       </div>
+
+      {/* Expanded fullscreen Judge Prompt editor */}
+      {promptExpanded && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={() => setPromptExpanded(false)}
+        >
+          <div
+            className="flex h-[88vh] w-full max-w-5xl flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Scale className="h-4 w-4 text-indigo-400" />
+                <span className="text-sm font-semibold text-zinc-100">Customize Judge &amp; Design Diff Prompt</span>
+                <span className="font-mono text-[11px] text-zinc-500">
+                  {judgePrompt.length.toLocaleString()} chars
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {defaultJudgePrompt && judgePrompt !== defaultJudgePrompt && (
+                  <button
+                    type="button"
+                    onClick={() => setJudgePrompt(defaultJudgePrompt)}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Default
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPromptExpanded(false)}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+                  title="Minimize editor (Esc)"
+                >
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  Minimize
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              value={judgePrompt}
+              onChange={(e) => setJudgePrompt(e.target.value)}
+              className="min-h-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 p-3.5 font-mono text-xs leading-relaxed text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            />
+
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-zinc-500">
+                Evaluating <strong className="text-zinc-300">{eligibleMembersCount}</strong> proposal(s) across{' '}
+                <strong className="text-zinc-300">{session.rounds.length}</strong> round(s) · Press{' '}
+                <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">Esc</kbd> to minimize
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPromptExpanded(false)}
+                  className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                >
+                  Done
+                </button>
+                <button
+                  type="button"
+                  disabled={runningJudge || selectedLeaders.length === 0 || eligibleMembersCount === 0}
+                  onClick={() => {
+                    setPromptExpanded(false);
+                    void handleRunJudge();
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Scale className="h-3.5 w-3.5" />
+                  {runningJudge
+                    ? 'Launching Leader(s)…'
+                    : `Run ${selectedLeaders.length > 1 ? `${selectedLeaders.length} Leaders` : 'Leader'} Design Diff`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
