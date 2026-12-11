@@ -1,24 +1,70 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type SessionTab = 'council' | 'leader';
-
 export type AppRoute =
   | { page: 'new' }
-  | { page: 'session'; sessionId: string; tab: SessionTab };
+  | { page: 'session'; sessionId: string; view: 'overview' }
+  | { page: 'session'; sessionId: string; view: 'member'; memberId: string }
+  | { page: 'session'; sessionId: string; view: 'leader-new' }
+  | { page: 'session'; sessionId: string; view: 'leader'; reviewId: string };
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  const match = clean.match(/^\/sessions\/([^/]+)(?:\/(rounds|leader))?$/);
-  if (match) {
-    const sessionId = decodeURIComponent(match[1]);
-    const tab: SessionTab = match[2] === 'leader' ? 'leader' : 'council';
-    return { page: 'session', sessionId, tab };
+
+  const memberMatch = clean.match(/^\/sessions\/([^/]+)\/members\/([^/]+)$/);
+  if (memberMatch) {
+    return {
+      page: 'session',
+      sessionId: decodeURIComponent(memberMatch[1]),
+      view: 'member',
+      memberId: decodeURIComponent(memberMatch[2]),
+    };
   }
+
+  const leaderNewMatch = clean.match(/^\/sessions\/([^/]+)\/(?:leaders\/new|leader)$/);
+  if (leaderNewMatch) {
+    return {
+      page: 'session',
+      sessionId: decodeURIComponent(leaderNewMatch[1]),
+      view: 'leader-new',
+    };
+  }
+
+  const leaderMatch = clean.match(/^\/sessions\/([^/]+)\/leaders\/([^/]+)$/);
+  if (leaderMatch) {
+    return {
+      page: 'session',
+      sessionId: decodeURIComponent(leaderMatch[1]),
+      view: 'leader',
+      reviewId: decodeURIComponent(leaderMatch[2]),
+    };
+  }
+
+  const sessionMatch = clean.match(/^\/sessions\/([^/]+)(?:\/rounds)?$/);
+  if (sessionMatch) {
+    return {
+      page: 'session',
+      sessionId: decodeURIComponent(sessionMatch[1]),
+      view: 'overview',
+    };
+  }
+
   return { page: 'new' };
 }
 
-export function buildSessionPath(sessionId: string, tab: SessionTab = 'council'): string {
-  return `/sessions/${encodeURIComponent(sessionId)}/${tab === 'leader' ? 'leader' : 'rounds'}`;
+export function buildOverviewPath(sessionId: string): string {
+  return `/sessions/${encodeURIComponent(sessionId)}/rounds`;
+}
+
+export function buildMemberPath(sessionId: string, memberId: string): string {
+  return `/sessions/${encodeURIComponent(sessionId)}/members/${encodeURIComponent(memberId)}`;
+}
+
+export function buildLeaderNewPath(sessionId: string): string {
+  return `/sessions/${encodeURIComponent(sessionId)}/leaders/new`;
+}
+
+export function buildLeaderPath(sessionId: string, reviewId: string): string {
+  return `/sessions/${encodeURIComponent(sessionId)}/leaders/${encodeURIComponent(reviewId)}`;
 }
 
 export function useRoute(): {

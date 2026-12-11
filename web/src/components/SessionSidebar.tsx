@@ -1,32 +1,87 @@
-import { FolderGit2, MessageSquare, Plus, RefreshCw, Scale, Trash2, Users } from 'lucide-react';
-import type { AgentInfo, SessionSummary } from '@shared/types';
-import { buildSessionPath } from '../hooks/useRoute';
+import { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Columns2,
+  FolderGit2,
+  FolderOpen,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Scale,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import type { AgentInfo, CouncilSession, RunStatus, SessionSummary } from '@shared/types';
+import {
+  type AppRoute,
+  buildLeaderNewPath,
+  buildLeaderPath,
+  buildMemberPath,
+  buildOverviewPath,
+} from '../hooks/useRoute';
 
 interface SessionSidebarProps {
   sessions: SessionSummary[];
-  activeSessionId: string | null;
+  activeSession: CouncilSession | null;
+  route: AppRoute;
   agents: AgentInfo[];
   refreshingAgents: boolean;
-  onNewCouncil: () => void;
-  onSelectSession: (id: string) => void;
+  onNavigate: (path: string) => void;
   onDeleteSession: (id: string) => void;
   onRefreshAgents: () => void;
 }
 
+function StatusDot({ status }: { status?: RunStatus }) {
+  switch (status) {
+    case 'done':
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" title="Done" />;
+    case 'exploring':
+      return <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-sky-400" title="Exploring" />;
+    case 'drafting':
+      return <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-400" title="Drafting" />;
+    case 'error':
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-red-400" title="Error" />;
+    case 'cancelled':
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-zinc-500" title="Cancelled" />;
+    default:
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-zinc-600" title="Queued" />;
+  }
+}
+
+function latestMemberStatus(session: CouncilSession, memberId: string): RunStatus | undefined {
+  for (let i = session.rounds.length - 1; i >= 0; i--) {
+    const resp = session.rounds[i].responses[memberId];
+    if (resp) return resp.status;
+  }
+  return undefined;
+}
+
+function handleSpaClick(e: React.MouseEvent, path: string, onNavigate: (p: string) => void) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  e.preventDefault();
+  onNavigate(path);
+}
+
 export function SessionSidebar({
   sessions,
-  activeSessionId,
+  activeSession,
+  route,
   agents,
   refreshingAgents,
-  onNewCouncil,
-  onSelectSession,
+  onNavigate,
   onDeleteSession,
   onRefreshAgents,
 }: SessionSidebarProps) {
+  const [membersOpen, setMembersOpen] = useState(true);
+  const [leadersOpen, setLeadersOpen] = useState(true);
+
+  const activeSessionId = route.page === 'session' ? route.sessionId : null;
+
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-zinc-800/90 bg-zinc-950">
+    <aside className="flex h-full w-80 shrink-0 flex-col border-r border-zinc-800/90 bg-zinc-950">
       {/* Brand header */}
-      <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-3.5">
+      <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-3">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40">
             <Scale className="h-4 w-4" />
@@ -42,11 +97,7 @@ export function SessionSidebar({
       <div className="p-3">
         <a
           href="/new"
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-            e.preventDefault();
-            onNewCouncil();
-          }}
+          onClick={(e) => handleSpaClick(e, '/new', onNavigate)}
           className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-500"
         >
           <Plus className="h-4 w-4" />
@@ -54,7 +105,7 @@ export function SessionSidebar({
         </a>
       </div>
 
-      {/* Session history */}
+      {/* Sessions & Folder Tree */}
       <div className="flex-1 overflow-y-auto px-2 pb-3">
         <div className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
           Sessions ({sessions.length})
@@ -62,62 +113,199 @@ export function SessionSidebar({
         {sessions.length === 0 ? (
           <p className="px-2 py-4 text-xs text-zinc-600">No saved council sessions yet.</p>
         ) : (
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             {sessions.map((s) => {
-              const active = s.id === activeSessionId;
+              const isActive = s.id === activeSessionId;
               const repoName = s.workspacePath.split('/').filter(Boolean).pop() ?? s.workspacePath;
-              const href = buildSessionPath(s.id, 'council');
+              const sessionDetail = isActive && activeSession?.id === s.id ? activeSession : null;
+              const defaultTarget = sessionDetail?.leaderReviews[0]
+                ? buildLeaderPath(s.id, sessionDetail.leaderReviews[0].id)
+                : sessionDetail?.members[0]
+                  ? buildMemberPath(s.id, sessionDetail.members[0].id)
+                  : buildOverviewPath(s.id);
+
               return (
-                <a
-                  key={s.id}
-                  href={href}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                    e.preventDefault();
-                    onSelectSession(s.id);
-                  }}
-                  className={`group relative block cursor-pointer rounded-lg border px-2.5 py-2 transition ${
-                    active
-                      ? 'border-indigo-500/40 bg-indigo-500/10 text-zinc-100'
-                      : 'border-transparent text-zinc-300 hover:border-zinc-800 hover:bg-zinc-900/70'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-1">
-                    <p className="line-clamp-2 text-xs font-medium leading-snug">{s.title}</p>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onDeleteSession(s.id);
-                      }}
-                      className="rounded p-1 text-zinc-500 opacity-0 transition hover:bg-zinc-800 hover:text-red-400 group-hover:opacity-100"
-                      title="Delete session"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-2.5 text-[10px] text-zinc-500">
-                    <span className="inline-flex max-w-[115px] items-center gap-1 truncate font-mono">
-                      <FolderGit2 className="h-3 w-3 shrink-0" />
-                      {repoName}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5" title="Council members">
-                      <Users className="h-3 w-3" />
-                      {s.memberCount}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5" title="Rounds">
-                      <MessageSquare className="h-3 w-3" />
-                      {s.roundCount}
-                    </span>
-                    {s.leaderReviewCount > 0 && (
-                      <span className="inline-flex items-center gap-0.5 text-indigo-400" title="Leader reviews">
-                        <Scale className="h-3 w-3" />
-                        {s.leaderReviewCount}
+                <div key={s.id} className="space-y-1">
+                  <a
+                    href={defaultTarget}
+                    onClick={(e) => handleSpaClick(e, defaultTarget, onNavigate)}
+                    className={`group relative block cursor-pointer rounded-lg border px-2.5 py-2 transition ${
+                      isActive
+                        ? 'border-indigo-500/40 bg-indigo-500/10 text-zinc-100'
+                        : 'border-transparent text-zinc-300 hover:border-zinc-800 hover:bg-zinc-900/70'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-1">
+                      <div className="flex min-w-0 items-start gap-1.5">
+                        {isActive ? (
+                          <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                        ) : (
+                          <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-600" />
+                        )}
+                        <p className="line-clamp-2 text-xs font-medium leading-snug">{s.title}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onDeleteSession(s.id);
+                        }}
+                        className="rounded p-1 text-zinc-500 opacity-0 transition hover:bg-zinc-800 hover:text-red-400 group-hover:opacity-100"
+                        title="Delete session"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2.5 pl-5 text-[10px] text-zinc-500">
+                      <span className="inline-flex max-w-[125px] items-center gap-1 truncate font-mono">
+                        <FolderGit2 className="h-3 w-3 shrink-0" />
+                        {repoName}
                       </span>
-                    )}
-                  </div>
-                </a>
+                      <span className="inline-flex items-center gap-0.5" title="Council members">
+                        <Users className="h-3 w-3" />
+                        {s.memberCount}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5" title="Rounds">
+                        <MessageSquare className="h-3 w-3" />
+                        {s.roundCount}
+                      </span>
+                      {s.leaderReviewCount > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-indigo-400" title="Leader reviews">
+                          <Scale className="h-3 w-3" />
+                          {s.leaderReviewCount}
+                        </span>
+                      )}
+                    </div>
+                  </a>
+
+                  {/* Active session folder tree */}
+                  {sessionDetail && (
+                    <div className="ml-3 space-y-2 border-l border-zinc-800/90 pl-2.5 pt-1">
+                      {/* Members folder */}
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setMembersOpen((v) => !v)}
+                          className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-[11px] font-semibold text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                        >
+                          {membersOpen ? (
+                            <ChevronDown className="h-3 w-3 shrink-0" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3 shrink-0" />
+                          )}
+                          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-sky-400/80" />
+                          <span>Council Members</span>
+                          <span className="ml-auto font-mono text-[10px] text-zinc-500">
+                            {sessionDetail.members.length}
+                          </span>
+                        </button>
+
+                        {membersOpen && (
+                          <div className="mt-0.5 space-y-0.5 pl-2">
+                            {sessionDetail.members.map((m) => {
+                              const href = buildMemberPath(s.id, m.id);
+                              const selected =
+                                route.page === 'session' && route.view === 'member' && route.memberId === m.id;
+                              const status = latestMemberStatus(sessionDetail, m.id);
+                              return (
+                                <a
+                                  key={m.id}
+                                  href={href}
+                                  onClick={(e) => handleSpaClick(e, href, onNavigate)}
+                                  title={`${m.label} (${m.model})`}
+                                  className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition ${
+                                    selected
+                                      ? 'bg-zinc-800/90 font-medium text-zinc-100 ring-1 ring-zinc-700'
+                                      : 'text-zinc-400 hover:bg-zinc-900/80 hover:text-zinc-200'
+                                  }`}
+                                >
+                                  <StatusDot status={status} />
+                                  <span className="truncate">{m.label}</span>
+                                </a>
+                              );
+                            })}
+
+                            {/* Split compare overview link */}
+                            <a
+                              href={buildOverviewPath(s.id)}
+                              onClick={(e) => handleSpaClick(e, buildOverviewPath(s.id), onNavigate)}
+                              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[11px] transition ${
+                                route.page === 'session' && route.view === 'overview'
+                                  ? 'bg-zinc-800/90 font-medium text-indigo-200 ring-1 ring-zinc-700'
+                                  : 'text-zinc-500 hover:bg-zinc-900/80 hover:text-zinc-300'
+                              }`}
+                            >
+                              <Columns2 className="h-3 w-3 shrink-0" />
+                              <span>Split Compare All</span>
+                            </a>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Leaders folder */}
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setLeadersOpen((v) => !v)}
+                          className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-[11px] font-semibold text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                        >
+                          {leadersOpen ? (
+                            <ChevronDown className="h-3 w-3 shrink-0" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3 shrink-0" />
+                          )}
+                          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-indigo-400/90" />
+                          <span>Leader Reviews</span>
+                          <span className="ml-auto font-mono text-[10px] text-zinc-500">
+                            {sessionDetail.leaderReviews.length}
+                          </span>
+                        </button>
+
+                        {leadersOpen && (
+                          <div className="mt-0.5 space-y-0.5 pl-2">
+                            {sessionDetail.leaderReviews.map((rev, idx) => {
+                              const href = buildLeaderPath(s.id, rev.id);
+                              const selected =
+                                route.page === 'session' && route.view === 'leader' && route.reviewId === rev.id;
+                              const lastTurn = rev.turns[rev.turns.length - 1];
+                              return (
+                                <a
+                                  key={rev.id}
+                                  href={href}
+                                  onClick={(e) => handleSpaClick(e, href, onNavigate)}
+                                  title={`#${idx + 1} ${rev.leader.label}`}
+                                  className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition ${
+                                    selected
+                                      ? 'bg-indigo-500/20 font-medium text-indigo-100 ring-1 ring-indigo-500/40'
+                                      : 'text-zinc-400 hover:bg-zinc-900/80 hover:text-zinc-200'
+                                  }`}
+                                >
+                                  <StatusDot status={lastTurn?.status} />
+                                  <Scale className="h-3 w-3 shrink-0 text-indigo-400/80" />
+                                  <span className="truncate">{rev.leader.label}</span>
+                                </a>
+                              );
+                            })}
+
+                            <a
+                              href={buildLeaderNewPath(s.id)}
+                              onClick={(e) => handleSpaClick(e, buildLeaderNewPath(s.id), onNavigate)}
+                              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[11px] transition ${
+                                route.page === 'session' && route.view === 'leader-new'
+                                  ? 'bg-indigo-500/20 font-medium text-indigo-200 ring-1 ring-indigo-500/40'
+                                  : 'text-indigo-400/80 hover:bg-zinc-900/80 hover:text-indigo-300'
+                              }`}
+                            >
+                              <Plus className="h-3 w-3 shrink-0" />
+                              <span>Run New Leader Review</span>
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
