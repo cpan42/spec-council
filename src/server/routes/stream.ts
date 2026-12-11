@@ -13,6 +13,7 @@ export function createStreamRoutes(orchestrator: CouncilOrchestrator): Hono {
     return streamSSE(c, async (stream) => {
       let closed = false;
       let writeChain = Promise.resolve();
+      let cleanup = () => {};
 
       const enqueue = (payload: unknown) => {
         if (closed) return;
@@ -24,7 +25,7 @@ export function createStreamRoutes(orchestrator: CouncilOrchestrator): Hono {
             }),
           )
           .catch(() => {
-            closed = true;
+            cleanup();
           });
       };
 
@@ -37,12 +38,14 @@ export function createStreamRoutes(orchestrator: CouncilOrchestrator): Hono {
       }, 15_000);
 
       await new Promise<void>((resolve) => {
-        stream.onAbort(() => {
+        cleanup = () => {
+          if (closed) return;
           closed = true;
           clearInterval(heartbeat);
           unsubscribe();
           resolve();
-        });
+        };
+        stream.onAbort(cleanup);
       });
     });
   });

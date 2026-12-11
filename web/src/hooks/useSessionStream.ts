@@ -199,56 +199,109 @@ export function useSessionStream(
     }
 
     let cancelled = false;
+    let es: EventSource | null = null;
+    let receivedStreamEvent = false;
     setSession(null);
     setError(null);
     setNotFound(false);
 
-    // Quick existence check so direct URLs to deleted/unknown sessions fail fast with a clear UI state
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}`)
-      .then((res) => {
-        if (!cancelled && res.status === 404) {
-          setNotFound(true);
-          es.close();
-        }
-      })
-      .catch(() => undefined);
-
-    const es = new EventSource(`/api/sessions/${encodeURIComponent(sessionId)}/stream`);
-
-    es.onopen = () => {
-      if (cancelled) return;
-      setConnected(true);
-      setError(null);
-    };
-
-    es.addEventListener('council', (msg) => {
-      if (cancelled) return;
-      try {
-        const evt = JSON.parse((msg as MessageEvent).data) as StreamEvent;
-        setSession((prev) => applyStreamEvent(prev, evt));
-        if (
-          evt.type === 'round_created' ||
-          evt.type === 'leader_review_created' ||
-          evt.type === 'leader_review_deleted' ||
-          (evt.type === 'member_status' && (evt.status === 'done' || evt.status === 'error'))
-        ) {
-          onMetaChange?.();
-        }
-      } catch {
-        /* ignore malformed event */
+    const closeStream = () => {
+      if (es) {
+        es.close();
+        es = null;
       }
-    });
-
-    es.onerror = () => {
-      if (cancelled) return;
-      setConnected(false);
-      setError('Stream disconnected — reconnecting…');
+      if (!cancelled) setConnected(false);
     };
+
+    // Fast REST hydration so the session renders in milliseconds without waiting on SSE handshake
+    const fetchSnapshot = () => {
+      void fetch(`/api/sessions/${encodeURIComponent(sessionId)}`)
+        .then(async (res) => {
+          if (cancelled) return;
+          if (res.status === 404) {
+            setNotFound(true);
+            closeStream();
+            return;
+          }
+          if (!res.ok) return;
+          const data = (await res.json()) as { session?: CouncilSession };
+          if (!cancelled && data.session) {
+            // If SSE has not delivered newer incremental events yet (or on tab refocus), hydrate immediately
+            setSession((prev) => (!prev || !receivedStreamEvent ? data.session! : prev));
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    const openStream = () => {
+      if (cancelled || es || document.visibilityState === 'hidden') return;
+      const source = new EventSource(`/api/sessions/${encodeURIComponent(sessionId)}/stream`);
+      es = source;
+
+      source.onopen = () => {
+        if (cancelled || es !== source) return;
+        setConnected(true);
+        setError(null);
+      };
+
+      source.addEventListener('council', (msg) => {
+        if (cancelled || es !== source) return;
+        try {
+          const evt = JSON.parse((msg as MessageEvent).data) as StreamEvent;
+          receivedStreamEvent = true;
+          setSession((prev) => applyStreamEvent(prev, evt));
+          if (
+            evt.type === 'round_created' ||
+            evt.type === 'leader_review_created' ||
+            evt.type === 'leader_review_deleted' ||
+            (evt.type === 'member_status' && (evt.status === 'done' || evt.status === 'error'))
+          ) {
+            onMetaChange?.();
+          }
+        } catch {
+          /* ignore malformed event */
+        }
+      });
+
+      source.onerror = () => {
+        if (cancelled || es !== source) return;
+        setConnected(false);
+        if (document.visibilityState === 'visible') {
+          setError('Stream disconnected — reconnecting…');
+        }
+      };
+    };
+
+    // Release SSE connection when tab is hidden so multiple open localhost tabs never exhaust
+    // Chrome's HTTP/1.1 6-connection-per-origin limit, then resync immediately when focused again.
+    const handleVisibility = () => {
+      if (cancelled) return;
+      if (document.visibilityState === 'hidden') {
+        closeStream();
+      } else {
+        receivedStreamEvent = false;
+        fetchSnapshot();
+        openStream();
+      }
+    };
+
+    const handlePageHide = () => {
+      closeStream();
+    };
+
+    fetchSnapshot();
+    openStream();
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handlePageHide);
 
     return () => {
       cancelled = true;
-      es.close();
-      setConnected(false);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handlePageHide);
+      closeStream();
     };
   }, [sessionId]);
 

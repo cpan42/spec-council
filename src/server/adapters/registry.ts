@@ -9,6 +9,7 @@ import { CursorAdapter } from './cursor.js';
 export class AdapterRegistry {
   private adapters = new Map<AgentId, AgentAdapter>();
   private detectCache?: { at: number; infos: AgentInfo[] };
+  private detectInFlight?: Promise<AgentInfo[]>;
 
   constructor(adapters?: AgentAdapter[]) {
     const list = adapters ?? [
@@ -32,11 +33,22 @@ export class AdapterRegistry {
   }
 
   async detectAll(forceRefresh = false): Promise<AgentInfo[]> {
-    if (!forceRefresh && this.detectCache && Date.now() - this.detectCache.at < 60_000) {
+    // Cache detected CLIs & model catalogs for 10 minutes (manual refresh button passes forceRefresh=true)
+    if (!forceRefresh && this.detectCache && Date.now() - this.detectCache.at < 10 * 60_000) {
       return this.detectCache.infos;
     }
-    const infos = await Promise.all(this.all().map((a) => a.detect()));
-    this.detectCache = { at: Date.now(), infos };
-    return infos;
+    if (!forceRefresh && this.detectInFlight) {
+      return this.detectInFlight;
+    }
+    const run = Promise.all(this.all().map((a) => a.detect()))
+      .then((infos) => {
+        this.detectCache = { at: Date.now(), infos };
+        return infos;
+      })
+      .finally(() => {
+        if (this.detectInFlight === run) this.detectInFlight = undefined;
+      });
+    this.detectInFlight = run;
+    return run;
   }
 }
