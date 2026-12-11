@@ -9,6 +9,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Maximize2,
   RotateCcw,
   Scale,
   Send,
@@ -20,8 +21,9 @@ import {
 } from 'lucide-react';
 import type { AgentInfo, CouncilSession, LeaderReview } from '@shared/types';
 import { api } from '../api/client';
-import { buildMemberPath } from '../hooks/useRoute';
+import { buildLeaderPath, buildMemberPath } from '../hooks/useRoute';
 import { AgentPicker, type SelectedAgentMember } from './AgentPicker';
+import { ConfirmDialog } from './ConfirmDialog';
 import { MarkdownView } from './MarkdownView';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
@@ -217,6 +219,7 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
   const [viewMode, setViewMode] = useState<'preview' | 'raw'>('preview');
   const [revealMapping, setRevealMapping] = useState(true);
   const [expandedActivityTurnId, setExpandedActivityTurnId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -356,7 +359,7 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
 
           <button
             type="button"
-            onClick={() => void handleDelete()}
+            onClick={() => setConfirmDelete(true)}
             className="rounded-md border border-zinc-700 bg-zinc-800 p-1.5 text-zinc-400 hover:border-red-500/50 hover:text-red-300"
             title="Delete this Leader review"
           >
@@ -520,6 +523,208 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
           </div>
         </div>
       </div>
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Delete Leader Review?"
+          description={`Are you sure you want to permanently delete the Leader review by "${review.leader.label}"? All synthesis turns and follow-ups for this review will be removed.`}
+          confirmLabel="Delete Review"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            void handleDelete();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface LeaderCompareBoardProps {
+  session: CouncilSession;
+  onExportReview: (reviewId: string) => void;
+  onNavigate: (path: string) => void;
+}
+
+export function LeaderCompareBoard({ session, onExportReview, onNavigate }: LeaderCompareBoardProps) {
+  const [viewMode, setViewMode] = useState<'preview' | 'raw'>('preview');
+  const [pendingDelete, setPendingDelete] = useState<LeaderReview | null>(null);
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      {/* Compact bar */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/40 px-5 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+          <Scale className="h-4 w-4 text-indigo-400" />
+          <span>Split Compare All Leaders ({session.leaderReviews.length})</span>
+        </div>
+        <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+          <button
+            type="button"
+            onClick={() => setViewMode('preview')}
+            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+              viewMode === 'preview' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Eye className="h-3 w-3" /> Preview
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('raw')}
+            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+              viewMode === 'raw' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Code2 className="h-3 w-3" /> Raw
+          </button>
+        </div>
+      </div>
+
+      {/* Side-by-side grid */}
+      <div className="flex-1 overflow-y-auto p-4">
+        <div
+          className={`grid gap-4 ${
+            session.leaderReviews.length <= 1 ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-2'
+          }`}
+        >
+          {session.leaderReviews.map((rev) => {
+            const lastTurn = rev.turns[rev.turns.length - 1];
+            const isRunning =
+              lastTurn?.role === 'leader' &&
+              (lastTurn.status === 'queued' || lastTurn.status === 'exploring' || lastTurn.status === 'drafting');
+            const fullPath = buildLeaderPath(session.id, rev.id);
+
+            return (
+              <div
+                key={rev.id}
+                className="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/50"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/80 px-3.5 py-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <AgentBadge agentId={rev.leader.agentId} />
+                    <span className="truncate font-mono text-xs text-zinc-100">{rev.leader.model}</span>
+                    <ServedModelBadge requested={rev.leader.model} served={lastTurn?.servedModel} />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {lastTurn?.status && (
+                      <StatusBadge
+                        status={lastTurn.status}
+                        startedAt={lastTurn.startedAt}
+                        finishedAt={lastTurn.finishedAt}
+                      />
+                    )}
+                    <a
+                      href={fullPath}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        onNavigate(fullPath);
+                      }}
+                      className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-200"
+                      title="Open full-width reader"
+                    >
+                      <Maximize2 className="h-3 w-3" />
+                    </a>
+                    {isRunning && lastTurn ? (
+                      <button
+                        type="button"
+                        onClick={() => void api.cancelLeaderTurn(session.id, rev.id, lastTurn.id)}
+                        className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:border-red-500/50 hover:text-red-300"
+                        title="Cancel"
+                      >
+                        <Square className="h-3 w-3" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void api.retryLeaderReview(session.id, rev.id)}
+                        className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-200"
+                        title="Retry"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onExportReview(rev.id)}
+                      className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-200"
+                      title="Export"
+                    >
+                      <Download className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDelete(rev)}
+                      className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-400 hover:border-red-500/50 hover:text-red-300"
+                      title="Delete review"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Compact blind mapping */}
+                {rev.blindMode && (
+                  <div className="flex flex-wrap gap-1 border-b border-zinc-800/70 bg-zinc-950/60 px-3.5 py-1.5 text-[10px]">
+                    {Object.entries(rev.proposalMapping).map(([alias, mid]) => {
+                      const m = session.members.find((x) => x.id === mid);
+                      return (
+                        <span key={alias} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-zinc-300">
+                          <strong className="text-indigo-300">{alias}</strong> → {m ? m.label : mid}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="max-h-[68vh] space-y-4 overflow-y-auto p-4">
+                  {rev.turns.map((turn) => (
+                    <div key={turn.id}>
+                      {turn.role === 'user' ? (
+                        <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-zinc-100">
+                          <span className="text-[10px] font-semibold uppercase text-indigo-300">Follow-up: </span>
+                          {turn.content}
+                        </div>
+                      ) : (
+                        <>
+                          {turn.error && (
+                            <div className="mb-2 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>{turn.error}</span>
+                            </div>
+                          )}
+                          {(turn.content.trim() || (turn.status !== 'error' && turn.status !== 'cancelled')) &&
+                            (viewMode === 'preview' ? (
+                              <MarkdownView content={turn.content} />
+                            ) : (
+                              <pre className="whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 font-mono text-xs text-zinc-200">
+                                {turn.content}
+                              </pre>
+                            ))}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete Leader Review?"
+          description={`Are you sure you want to permanently delete the Leader review by "${pendingDelete.leader.label}"? All synthesis turns and follow-ups for this review will be removed.`}
+          confirmLabel="Delete Review"
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const targetId = pendingDelete.id;
+            setPendingDelete(null);
+            void api.deleteLeaderReview(session.id, targetId);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ export type AppRoute =
   | { page: 'session'; sessionId: string; view: 'overview' }
   | { page: 'session'; sessionId: string; view: 'member'; memberId: string }
   | { page: 'session'; sessionId: string; view: 'leader-new' }
+  | { page: 'session'; sessionId: string; view: 'leader-compare' }
   | { page: 'session'; sessionId: string; view: 'leader'; reviewId: string };
 
 export function parseRoute(pathname: string): AppRoute {
@@ -17,6 +18,15 @@ export function parseRoute(pathname: string): AppRoute {
       sessionId: decodeURIComponent(memberMatch[1]),
       view: 'member',
       memberId: decodeURIComponent(memberMatch[2]),
+    };
+  }
+
+  const leaderCompareMatch = clean.match(/^\/sessions\/([^/]+)\/leaders\/compare$/);
+  if (leaderCompareMatch) {
+    return {
+      page: 'session',
+      sessionId: decodeURIComponent(leaderCompareMatch[1]),
+      view: 'leader-compare',
     };
   }
 
@@ -61,6 +71,10 @@ export function buildMemberPath(sessionId: string, memberId: string): string {
 
 export function buildLeaderNewPath(sessionId: string): string {
   return `/sessions/${encodeURIComponent(sessionId)}/leaders/new`;
+}
+
+export function buildLeaderComparePath(sessionId: string): string {
+  return `/sessions/${encodeURIComponent(sessionId)}/leaders/compare`;
 }
 
 export function buildLeaderPath(sessionId: string, reviewId: string): string {

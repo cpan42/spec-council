@@ -18,11 +18,13 @@ import type { AgentInfo, CouncilSession, RunStatus, SessionSummary } from '@shar
 import type { ThemeMode } from '../hooks/useTheme';
 import {
   type AppRoute,
+  buildLeaderComparePath,
   buildLeaderNewPath,
   buildLeaderPath,
   buildMemberPath,
   buildOverviewPath,
 } from '../hooks/useRoute';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface SessionSidebarProps {
   sessions: SessionSummary[];
@@ -83,6 +85,7 @@ export function SessionSidebar({
   const [collapsedSessions, setCollapsedSessions] = useState<Record<string, boolean>>({});
   const [membersOpen, setMembersOpen] = useState(true);
   const [leadersOpen, setLeadersOpen] = useState(true);
+  const [pendingDeleteSession, setPendingDeleteSession] = useState<SessionSummary | null>(null);
 
   const activeSessionId = route.page === 'session' ? route.sessionId : null;
 
@@ -203,7 +206,7 @@ export function SessionSidebar({
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          onDeleteSession(s.id);
+                          setPendingDeleteSession(s);
                         }}
                         className="rounded p-1 text-zinc-500 opacity-0 transition hover:bg-zinc-800 hover:text-red-400 group-hover:opacity-100"
                         title="Delete session"
@@ -342,6 +345,21 @@ export function SessionSidebar({
                               );
                             })}
 
+                            {sessionDetail.leaderReviews.length >= 2 && (
+                              <a
+                                href={buildLeaderComparePath(s.id)}
+                                onClick={(e) => handleSpaClick(e, buildLeaderComparePath(s.id), onNavigate)}
+                                className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[11px] transition ${
+                                  route.page === 'session' && route.view === 'leader-compare'
+                                    ? 'bg-zinc-800/90 font-medium text-indigo-200 ring-1 ring-zinc-700'
+                                    : 'text-zinc-500 hover:bg-zinc-900/80 hover:text-zinc-300'
+                                }`}
+                              >
+                                <Columns2 className="h-3 w-3 shrink-0" />
+                                <span>Split Compare All</span>
+                              </a>
+                            )}
+
                             <a
                               href={buildLeaderNewPath(s.id)}
                               onClick={(e) => handleSpaClick(e, buildLeaderNewPath(s.id), onNavigate)}
@@ -395,6 +413,20 @@ export function SessionSidebar({
           ))}
         </div>
       </div>
+
+      {pendingDeleteSession && (
+        <ConfirmDialog
+          title="Delete Council Session?"
+          description={`Are you sure you want to permanently delete "${pendingDeleteSession.title}"? All rounds, member proposals, and Leader reviews in this session will be removed from disk.`}
+          confirmLabel="Delete Session"
+          onCancel={() => setPendingDeleteSession(null)}
+          onConfirm={() => {
+            const id = pendingDeleteSession.id;
+            setPendingDeleteSession(null);
+            onDeleteSession(id);
+          }}
+        />
+      )}
     </aside>
   );
 }

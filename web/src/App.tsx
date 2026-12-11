@@ -4,7 +4,7 @@ import type { AgentInfo, CouncilSession, SessionSummary } from '@shared/types';
 import { api } from './api/client';
 import { CouncilSetup } from './components/CouncilSetup';
 import { ExportModal } from './components/ExportModal';
-import { LeaderLauncher, LeaderReader } from './components/LeaderPanel';
+import { LeaderCompareBoard, LeaderLauncher, LeaderReader } from './components/LeaderPanel';
 import { MemberReader } from './components/MemberReader';
 import { ResponseBoard } from './components/ResponseBoard';
 import { SessionSidebar } from './components/SessionSidebar';
@@ -78,6 +78,8 @@ export function App() {
       } else if (route.view === 'leader') {
         const rev = session.leaderReviews.find((x) => x.id === route.reviewId);
         document.title = `Leader: ${rev?.leader.label ?? 'Review'} · ${session.title} · Spec Council`;
+      } else if (route.view === 'leader-compare') {
+        document.title = `Compare Leaders · ${session.title} · Spec Council`;
       } else if (route.view === 'leader-new') {
         document.title = `New Leader Review · ${session.title} · Spec Council`;
       } else {
@@ -147,6 +149,19 @@ export function App() {
             } else {
               navigate(buildLeaderNewPath(s.id), { replace: true });
             }
+          }}
+          onNavigate={navigate}
+        />
+      );
+    }
+
+    if (route.view === 'leader-compare') {
+      return (
+        <LeaderCompareBoard
+          session={s}
+          onExportReview={(revId) => {
+            setExportReviewId(revId);
+            setShowExport(true);
           }}
           onNavigate={navigate}
         />

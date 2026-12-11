@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildLeaderComparePath,
   buildLeaderNewPath,
   buildLeaderPath,
   buildMemberPath,
@@ -41,6 +42,11 @@ describe('URL routing helpers', () => {
       sessionId: 'sc_abc_123',
       view: 'leader-new',
     });
+    expect(parseRoute('/sessions/sc_abc_123/leaders/compare')).toEqual({
+      page: 'session',
+      sessionId: 'sc_abc_123',
+      view: 'leader-compare',
+    });
     expect(parseRoute('/sessions/sc_abc_123/leaders/rev_9')).toEqual({
       page: 'session',
       sessionId: 'sc_abc_123',
@@ -53,6 +59,7 @@ describe('URL routing helpers', () => {
     expect(buildOverviewPath('sc_1')).toBe('/sessions/sc_1/rounds');
     expect(buildMemberPath('sc_1', 'm_2')).toBe('/sessions/sc_1/members/m_2');
     expect(buildLeaderNewPath('sc_1')).toBe('/sessions/sc_1/leaders/new');
+    expect(buildLeaderComparePath('sc_1')).toBe('/sessions/sc_1/leaders/compare');
     expect(buildLeaderPath('sc_1', 'rev_3')).toBe('/sessions/sc_1/leaders/rev_3');
   });
 });
