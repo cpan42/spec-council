@@ -186,6 +186,7 @@ export function App() {
     return (
       <ResponseBoard
         session={s}
+        onOpenMember={(memberId) => navigate(buildMemberPath(s.id, memberId))}
         onGoToLeader={() => {
           if (s.leaderReviews.length > 0) {
             navigate(buildLeaderPath(s.id, s.leaderReviews[s.leaderReviews.length - 1].id));

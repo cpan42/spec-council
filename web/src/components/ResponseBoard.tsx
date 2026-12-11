@@ -4,8 +4,10 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Code2,
   Columns2,
   Copy,
+  Eye,
   Maximize2,
   MessageSquarePlus,
   RotateCcw,
@@ -24,14 +26,11 @@ import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 interface ResponseBoardProps {
   session: CouncilSession;
   onGoToLeader: () => void;
+  onOpenMember?: (memberId: string) => void;
 }
 
-export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
-  const [selectedRoundId, setSelectedRoundId] = useState<string>(
-    () => session.rounds[session.rounds.length - 1]?.id ?? '',
-  );
-  const [viewMode, setViewMode] = useState<'split' | 'tabs'>('split');
-  const [focusedMemberId, setFocusedMemberId] = useState<string>(session.members[0]?.id ?? '');
+export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseBoardProps) {
+  const [viewMode, setViewMode] = useState<'preview' | 'raw'>('preview');
 
   // Follow-up state
   const [followUpPrompt, setFollowUpPrompt] = useState('');
@@ -39,23 +38,18 @@ export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
   const [sendingFollowUp, setSendingFollowUp] = useState(false);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
 
-  // Auto-switch to newest round when one is added
-  useEffect(() => {
-    const latest = session.rounds[session.rounds.length - 1];
-    if (latest) setSelectedRoundId(latest.id);
-  }, [session.rounds.length]);
-
   useEffect(() => {
     setTargetMemberIds(session.members.map((m) => m.id));
-    if (session.members[0]) setFocusedMemberId(session.members[0].id);
   }, [session.id]);
 
-  const round: CouncilRound | undefined =
-    session.rounds.find((r) => r.id === selectedRoundId) ?? session.rounds[session.rounds.length - 1];
+  const anyCompletedMember = session.members.some((m) =>
+    session.rounds.some((r) => r.responses[m.id]?.status === 'done' && r.responses[m.id]?.content.trim()),
+  );
 
-  const completedInRound = round
-    ? Object.values(round.responses).filter((r) => r.status === 'done' && r.content.trim()).length
-    : 0;
+  // Latest git guard report across rounds (for repo-backed sessions)
+  const latestGitGuard = [...session.rounds]
+    .reverse()
+    .find((r) => r.gitGuard?.isGitRepo && r.gitGuard.cleanAfter !== undefined)?.gitGuard;
 
   const isBroadcast = targetMemberIds.length === session.members.length;
 
@@ -89,7 +83,7 @@ export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
     }
   };
 
-  if (!round) {
+  if (session.rounds.length === 0) {
     return (
       <div className="p-8 text-center text-sm text-zinc-500">
         No rounds yet in this session. Send a prompt below to start.
@@ -97,44 +91,25 @@ export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
     );
   }
 
-  const visibleMembers = round.targetMemberIds
-    .map((id) => session.members.find((m) => m.id === id))
-    .filter((m): m is CouncilMember => Boolean(m));
-
-  const activeFocusMember = visibleMembers.find((m) => m.id === focusedMemberId) ?? visibleMembers[0];
-
   return (
     <div className="flex h-full flex-col">
-      {/* Round selector & controls bar */}
+      {/* Slim top toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/30 px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {session.rounds.map((r) => {
-            const active = r.id === round.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setSelectedRoundId(r.id)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                  active
-                    ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                Round #{r.index}
-                <span className="ml-1 text-[10px] opacity-70">· {r.kind}</span>
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+          <Columns2 className="h-4 w-4 text-indigo-400" />
+          <span>Split Compare All Members ({session.members.length})</span>
+          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+            {session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
           {/* Git read-only guard badge */}
-          {round.gitGuard?.isGitRepo && round.gitGuard.cleanAfter !== undefined && (
-            round.gitGuard.cleanAfter ? (
+          {latestGitGuard && (
+            latestGitGuard.cleanAfter ? (
               <span
                 className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-300"
-                title="Verified via git status before and after this round"
+                title="Verified via git status before and after execution"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Workspace untouched
@@ -142,121 +117,81 @@ export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
             ) : (
               <span
                 className="inline-flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-[11px] text-red-300"
-                title={`Detected changes: ${(round.gitGuard.changedFiles ?? []).join(', ')}`}
+                title={`Detected changes: ${(latestGitGuard.changedFiles ?? []).join(', ')}`}
               >
                 <ShieldAlert className="h-3.5 w-3.5" />
-                Changed: {(round.gitGuard.changedFiles ?? []).slice(0, 2).join(', ')}
+                Changed: {(latestGitGuard.changedFiles ?? []).slice(0, 2).join(', ')}
               </span>
             )
           )}
 
-          {/* View toggle */}
+          {/* Preview | Raw toggle */}
           <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
             <button
               type="button"
-              onClick={() => setViewMode('split')}
-              className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs ${
-                viewMode === 'split' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+              onClick={() => setViewMode('preview')}
+              className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+                viewMode === 'preview' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Columns2 className="h-3.5 w-3.5" /> Split
+              <Eye className="h-3 w-3" /> Preview
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('tabs')}
-              className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs ${
-                viewMode === 'tabs' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+              onClick={() => setViewMode('raw')}
+              className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+                viewMode === 'raw' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Maximize2 className="h-3.5 w-3.5" /> Focus
+              <Code2 className="h-3 w-3" /> Raw
             </button>
           </div>
 
-          {completedInRound >= 1 && (
+          {anyCompletedMember && (
             <button
               type="button"
               onClick={onGoToLeader}
               className="rounded-md bg-indigo-600/90 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
             >
-              Leader Judge & Diff →
+              Leader Judge &amp; Diff →
             </button>
           )}
         </div>
       </div>
 
-      {/* Round prompt banner */}
-      <div className="border-b border-zinc-800/70 bg-zinc-950/70 px-4 py-2.5">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-          Round #{round.index} Prompt ({round.kind})
-        </div>
-        <div className="mt-0.5">
-          <PromptDisplay prompt={round.prompt} compact />
-        </div>
-      </div>
+      {/* Side-by-side member columns — each column renders the member's full multi-round conversation */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div
+          className={`grid h-full gap-4 ${
+            session.members.length === 1
+              ? 'grid-cols-1'
+              : session.members.length === 2
+                ? 'grid-cols-1 lg:grid-cols-2'
+                : 'grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3'
+          }`}
+        >
+          {session.members.map((member) => {
+            const memberRounds = session.rounds
+              .map((round) => ({ round, response: round.responses[member.id] }))
+              .filter((x): x is { round: CouncilRound; response: MemberResponse } => Boolean(x.response));
 
-      {/* Responses area */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {viewMode === 'split' ? (
-          <div
-            className={`grid gap-4 ${
-              visibleMembers.length === 1
-                ? 'grid-cols-1'
-                : visibleMembers.length === 2
-                  ? 'grid-cols-1 lg:grid-cols-2'
-                  : 'grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3'
-            }`}
-          >
-            {visibleMembers.map((m) => (
-              <MemberCard
-                key={m.id}
+            return (
+              <MemberConversationColumn
+                key={member.id}
                 sessionId={session.id}
-                roundId={round.id}
-                member={m}
-                response={round.responses[m.id]}
-                onTargetedFollowUp={() => focusTargetedFollowUp(m.id)}
+                member={member}
+                entries={memberRounds}
+                viewMode={viewMode}
+                onTargetedFollowUp={() => focusTargetedFollowUp(member.id)}
+                onOpenMember={onOpenMember ? () => onOpenMember(member.id) : undefined}
               />
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap gap-1.5">
-              {visibleMembers.map((m) => {
-                const resp = round.responses[m.id];
-                const active = activeFocusMember?.id === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setFocusedMemberId(m.id)}
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition ${
-                      active
-                        ? 'border-indigo-500/50 bg-indigo-500/15 text-zinc-100'
-                        : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    <AgentBadge agentId={m.agentId} />
-                    <span className="font-mono text-[11px]">{m.model}</span>
-                    {resp && <StatusBadge status={resp.status} startedAt={resp.startedAt} finishedAt={resp.finishedAt} />}
-                  </button>
-                );
-              })}
-            </div>
-            {activeFocusMember && (
-              <MemberCard
-                sessionId={session.id}
-                roundId={round.id}
-                member={activeFocusMember}
-                response={round.responses[activeFocusMember.id]}
-                onTargetedFollowUp={() => focusTargetedFollowUp(activeFocusMember.id)}
-                expanded
-              />
-            )}
-          </div>
-        )}
+            );
+          })}
+        </div>
       </div>
 
       {/* Follow-up composer */}
-      <div className="border-t border-zinc-800 bg-zinc-900/60 px-4 py-3">
+      <div className="shrink-0 border-t border-zinc-800 bg-zinc-900/60 px-4 py-3">
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-medium text-zinc-400">Follow-up targets:</span>
           <button
@@ -289,9 +224,7 @@ export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
           })}
         </div>
 
-        {followUpError && (
-          <div className="mb-2 text-xs text-red-400">{followUpError}</div>
-        )}
+        {followUpError && <div className="mb-2 text-xs text-red-400">{followUpError}</div>}
 
         <div className="flex items-end gap-2">
           <textarea
@@ -327,66 +260,74 @@ export function ResponseBoard({ session, onGoToLeader }: ResponseBoardProps) {
   );
 }
 
-function MemberCard({
+function MemberConversationColumn({
   sessionId,
-  roundId,
   member,
-  response,
+  entries,
+  viewMode,
   onTargetedFollowUp,
-  expanded = false,
+  onOpenMember,
 }: {
   sessionId: string;
-  roundId: string;
   member: CouncilMember;
-  response?: MemberResponse;
+  entries: Array<{ round: CouncilRound; response: MemberResponse }>;
+  viewMode: 'preview' | 'raw';
   onTargetedFollowUp: () => void;
-  expanded?: boolean;
+  onOpenMember?: () => void;
 }) {
-  const [showActivities, setShowActivities] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const status = response?.status ?? 'queued';
-  const isRunning = status === 'queued' || status === 'exploring' || status === 'drafting';
-  const activities = response?.activities ?? [];
-  const lastActivity = activities[activities.length - 1];
+  const latest = entries[entries.length - 1];
+  const latestResp = latest?.response;
+  const servedModel = [...entries].reverse().find((e) => e.response.servedModel)?.response.servedModel;
 
-  const handleCopy = () => {
-    if (!response?.content) return;
-    void navigator.clipboard.writeText(response.content);
+  const handleCopyAll = () => {
+    const combined = entries
+      .filter((e) => e.response.content.trim())
+      .map((e) =>
+        entries.length > 1
+          ? `### Round #${e.round.index} (${e.round.kind})\n\n${e.response.content}`
+          : e.response.content,
+      )
+      .join('\n\n---\n\n');
+    if (!combined) return;
+    void navigator.clipboard.writeText(combined);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/50">
-      {/* Card header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/80 px-3 py-2">
+    <div className="flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/50">
+      {/* Sticky member header */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/80 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <AgentBadge agentId={member.agentId} />
           <span className="truncate font-mono text-xs text-zinc-200" title={member.model}>
             {member.model}
           </span>
-          <ServedModelBadge requested={member.model} served={response?.servedModel} />
+          <ServedModelBadge requested={member.model} served={servedModel} />
+          {entries.length > 1 && (
+            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+              {entries.length} turns
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
-          <StatusBadge status={status} startedAt={response?.startedAt} finishedAt={response?.finishedAt} />
-          {isRunning ? (
+          {latestResp && (
+            <StatusBadge
+              status={latestResp.status}
+              startedAt={latestResp.startedAt}
+              finishedAt={latestResp.finishedAt}
+            />
+          )}
+          {onOpenMember && (
             <button
               type="button"
-              onClick={() => void api.cancelMember(sessionId, roundId, member.id)}
-              className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:border-red-500/50 hover:text-red-300"
-              title="Cancel this agent"
-            >
-              <Square className="h-3 w-3" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void api.retryMember(sessionId, roundId, member.id)}
+              onClick={onOpenMember}
               className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-200"
-              title="Retry this agent"
+              title="Open full-width reader for this member"
             >
-              <RotateCcw className="h-3 w-3" />
+              <Maximize2 className="h-3 w-3" />
             </button>
           )}
           <button
@@ -397,12 +338,12 @@ function MemberCard({
           >
             <MessageSquarePlus className="h-3 w-3" />
           </button>
-          {response?.content && (
+          {entries.some((e) => e.response.content.trim()) && (
             <button
               type="button"
-              onClick={handleCopy}
+              onClick={handleCopyAll}
               className="rounded border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:text-zinc-100"
-              title="Copy raw Markdown"
+              title="Copy conversation Markdown"
             >
               {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
             </button>
@@ -410,15 +351,98 @@ function MemberCard({
         </div>
       </div>
 
-      {/* Collapsible activity bar */}
+      {/* Continuous scrollable multi-round conversation thread */}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+        {entries.length === 0 ? (
+          <p className="text-xs text-zinc-500">No responses from this member yet.</p>
+        ) : (
+          entries.map(({ round, response }) => (
+            <MemberTurnItem
+              key={round.id}
+              sessionId={sessionId}
+              round={round}
+              memberId={member.id}
+              response={response}
+              viewMode={viewMode}
+              showDivider={entries.length > 1 && round.id !== entries[0].round.id}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MemberTurnItem({
+  sessionId,
+  round,
+  memberId,
+  response,
+  viewMode,
+  showDivider,
+}: {
+  sessionId: string;
+  round: CouncilRound;
+  memberId: string;
+  response: MemberResponse;
+  viewMode: 'preview' | 'raw';
+  showDivider: boolean;
+}) {
+  const [showActivities, setShowActivities] = useState(false);
+  const status = response.status;
+  const isRunning = status === 'queued' || status === 'exploring' || status === 'drafting';
+  const activities = response.activities ?? [];
+  const lastActivity = activities[activities.length - 1];
+
+  return (
+    <div className={showDivider ? 'space-y-3 border-t border-zinc-800/80 pt-5' : 'space-y-3'}>
+      {/* Turn prompt bubble */}
+      <div className="rounded-lg border border-zinc-800/90 bg-zinc-950/70 px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            Round #{round.index} · {round.kind}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <StatusBadge status={status} startedAt={response.startedAt} finishedAt={response.finishedAt} />
+            {isRunning ? (
+              <button
+                type="button"
+                onClick={() => void api.cancelMember(sessionId, round.id, memberId)}
+                className="rounded border border-zinc-700 bg-zinc-800 p-0.5 text-zinc-300 hover:border-red-500/50 hover:text-red-300"
+                title="Stop this turn"
+              >
+                <Square className="h-2.5 w-2.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void api.retryMember(sessionId, round.id, memberId)}
+                className="rounded border border-zinc-700 bg-zinc-800 p-0.5 text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-200"
+                title="Retry this turn"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="mt-1">
+          <PromptDisplay prompt={round.prompt} compact />
+        </div>
+      </div>
+
+      {/* Collapsible tool activity bar */}
       {activities.length > 0 && (
-        <div className="border-b border-zinc-800/60 bg-zinc-950/60 px-3 py-1.5 text-[11px]">
+        <div className="rounded-lg border border-zinc-800/60 bg-zinc-950/60 px-2.5 py-1.5 text-[11px]">
           <button
             type="button"
             onClick={() => setShowActivities((v) => !v)}
             className="flex w-full items-center gap-1.5 text-left text-zinc-400 hover:text-zinc-200"
           >
-            {showActivities ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
+            {showActivities ? (
+              <ChevronDown className="h-3 w-3 shrink-0" />
+            ) : (
+              <ChevronRight className="h-3 w-3 shrink-0" />
+            )}
             <Terminal className="h-3 w-3 shrink-0 text-zinc-500" />
             <span className="shrink-0 font-mono text-[10px] text-zinc-500">{activities.length} steps</span>
             {lastActivity && (
@@ -438,18 +462,21 @@ function MemberCard({
         </div>
       )}
 
-      {/* Body */}
-      <div className={`overflow-y-auto p-4 ${expanded ? 'max-h-[65vh]' : 'max-h-[54vh]'}`}>
-        {response?.error && (
-          <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span className="break-words">{response.error}</span>
-          </div>
-        )}
-        {(response?.content.trim() || (status !== 'error' && status !== 'cancelled')) && (
-          <MarkdownView content={response?.content ?? ''} />
-        )}
-      </div>
+      {/* Response body */}
+      {response.error && (
+        <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="break-words">{response.error}</span>
+        </div>
+      )}
+      {(response.content.trim() || (status !== 'error' && status !== 'cancelled')) &&
+        (viewMode === 'raw' ? (
+          <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-300">
+            {response.content || 'Waiting for response…'}
+          </pre>
+        ) : (
+          <MarkdownView content={response.content} />
+        ))}
     </div>
   );
 }
