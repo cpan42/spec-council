@@ -120,9 +120,17 @@ export const api = {
       includeDecisionAppendix?: boolean;
       includeRawProposals?: boolean;
       saveToPath?: string;
+      saveToDir?: string;
     },
   ) =>
-    request<{ markdown: string; savedPath?: string }>(
+    request<{
+      markdown: string;
+      suggestedDir: string;
+      files: Array<{ relativePath: string; content: string }>;
+      savedDir?: string;
+      savedPath?: string;
+      savedFiles?: string[];
+    }>(
       `/api/sessions/${encodeURIComponent(sessionId)}/export`,
       {
         method: 'POST',

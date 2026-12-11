@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CouncilSession } from '../src/shared/types.js';
 import { compareSnapshots, gitSnapshot } from '../src/server/orchestrator/gitGuard.js';
-import { buildExportMarkdown, buildJudgePrompt } from '../src/server/orchestrator/judge.js';
+import { buildExportBundle, buildExportMarkdown, buildJudgePrompt } from '../src/server/orchestrator/judge.js';
 import { JsonSessionStore } from '../src/server/store/jsonStore.js';
 
 function sampleSession(): CouncilSession {
@@ -73,17 +73,37 @@ describe('buildJudgePrompt & buildExportMarkdown', () => {
     expect(payload.fullPrompt).toContain('OpenCode · deepseek-v4-pro');
   });
 
-  it('exports final design with optional ADR appendix and raw proposals', () => {
-    const md = buildExportMarkdown(sampleSession(), {
+  it('exports final design with separate proposal files under proposals/ linked from design.md', () => {
+    const bundle = buildExportBundle(sampleSession(), {
       includeDecisionAppendix: true,
       includeRawProposals: true,
     });
+    expect(bundle.suggestedDir).toMatch(/^spec-council\/\d{4}-\d{2}-\d{2}-design-event-bus$/);
+    expect(bundle.files.map((f) => f.relativePath)).toEqual([
+      'design.md',
+      'proposals/proposal-a-opencode-deepseek-deepseek-v4-pro.md',
+      'proposals/proposal-b-claude-opus.md',
+    ]);
+    // Main design.md stays clean and links to individual proposal files instead of inlining all raw text
+    expect(bundle.markdown).toContain('# Design Event Bus');
+    expect(bundle.markdown).toContain('Combine ring buffer with drop-oldest policy.');
+    expect(bundle.markdown).toContain('Appendix: Spec Council Decision Record');
+    expect(bundle.markdown).toContain('./proposals/proposal-a-opencode-deepseek-deepseek-v4-pro.md');
+    expect(bundle.markdown).toContain('./proposals/proposal-b-claude-opus.md');
+    expect(bundle.markdown).not.toContain('Use bounded ring buffer per subscriber.');
+    // Raw member proposal lives cleanly in its own file
+    const propB = bundle.files.find((f) => f.relativePath.includes('proposal-b'))!;
+    expect(propB.content).toContain('# Proposal B — Claude Code · opus');
+    expect(propB.content).toContain('Use bounded ring buffer per subscriber.');
+  });
+
+  it('exports only design.md when includeRawProposals is false', () => {
+    const md = buildExportMarkdown(sampleSession(), {
+      includeDecisionAppendix: true,
+      includeRawProposals: false,
+    });
     expect(md).toContain('# Design Event Bus');
-    expect(md).toContain('Combine ring buffer with drop-oldest policy.');
-    expect(md).toContain('Appendix: Spec Council Decision Record');
-    expect(md).toContain('**Proposal A**: OpenCode · deepseek-v4-pro');
-    expect(md).toContain('Appendix: Raw Council Transcript');
-    expect(md).toContain('Use bounded ring buffer per subscriber.');
+    expect(md).not.toContain('## Raw Member Proposals');
   });
 });
 

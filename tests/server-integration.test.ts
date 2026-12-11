@@ -154,21 +154,31 @@ describe('Spec Council API & Orchestrator integration', () => {
     expect(codex.calls).toHaveLength(2);
     expect(codex.calls[1].resumeSessionId).toBeTruthy();
 
-    // 6. Export design.md to workspace
+    // 6. Export multi-file bundle (design.md + separate proposals/*.md) into a dedicated spec-council folder
     const exportRes = await app.request(`/api/sessions/${created.id}/export`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         reviewId: revId,
         includeDecisionAppendix: true,
-        saveToPath: 'docs/design.md',
+        includeRawProposals: true,
+        saveToDir: 'spec-council/demo-export',
       }),
     });
     expect(exportRes.status).toBe(200);
-    const exported = (await exportRes.json()) as { markdown: string; savedPath: string };
-    expect(exported.savedPath).toBe(path.join(wsDir, 'docs/design.md'));
-    const diskContent = await readFile(exported.savedPath, 'utf8');
-    expect(diskContent).toContain('Appendix: Spec Council Decision Record');
+    const exported = (await exportRes.json()) as {
+      markdown: string;
+      savedDir: string;
+      savedFiles: string[];
+      files: Array<{ relativePath: string; content: string }>;
+    };
+    expect(exported.savedDir).toBe(path.join(wsDir, 'spec-council/demo-export'));
+    expect(exported.savedFiles).toHaveLength(4); // design.md + 3 separate member proposal files
+    const designDisk = await readFile(path.join(exported.savedDir, 'design.md'), 'utf8');
+    expect(designDisk).toContain('Appendix: Spec Council Decision Record');
+    expect(designDisk).toContain('## Raw Member Proposals');
+    const firstProposalDisk = await readFile(exported.savedFiles[1], 'utf8');
+    expect(firstProposalDisk).toContain('## Round #1 (initial)');
 
     await orchestrator.shutdown();
   });

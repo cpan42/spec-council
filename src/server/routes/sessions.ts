@@ -2,7 +2,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Hono } from 'hono';
 import type { CouncilOrchestrator } from '../orchestrator/runner.js';
-import { buildExportMarkdown } from '../orchestrator/judge.js';
+import { buildExportBundle } from '../orchestrator/judge.js';
 import type { JsonSessionStore } from '../store/jsonStore.js';
 
 export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: JsonSessionStore): Hono {
@@ -131,22 +131,68 @@ export function createSessionRoutes(orchestrator: CouncilOrchestrator, store: Js
       const session = await orchestrator.getSession(c.req.param('id'));
       if (!session) return c.json({ error: 'Session not found' }, 404);
       const body = await c.req.json().catch(() => ({}));
-      const markdown = buildExportMarkdown(session, {
+      const includeRawProposals = Boolean(body.includeRawProposals);
+      const bundle = buildExportBundle(session, {
         reviewId: typeof body.reviewId === 'string' ? body.reviewId : undefined,
         includeDecisionAppendix: Boolean(body.includeDecisionAppendix),
-        includeRawProposals: Boolean(body.includeRawProposals),
+        includeRawProposals,
       });
 
-      if (typeof body.saveToPath === 'string' && body.saveToPath.trim()) {
-        const targetPath = path.isAbsolute(body.saveToPath.trim())
-          ? path.resolve(body.saveToPath.trim())
-          : path.resolve(session.workspacePath, body.saveToPath.trim());
-        await mkdir(path.dirname(targetPath), { recursive: true });
-        await writeFile(targetPath, markdown, 'utf8');
-        return c.json({ markdown, savedPath: targetPath });
+      const rawDir = typeof body.saveToDir === 'string' ? body.saveToDir.trim() : '';
+      const rawPath = typeof body.saveToPath === 'string' ? body.saveToPath.trim() : '';
+
+      if (rawDir || rawPath) {
+        // Multi-file folder export when saveToDir is specified, or when includeRawProposals is true,
+        // or when the target path doesn't end with .md.
+        const isSingleMdFile = Boolean(rawPath) && rawPath.toLowerCase().endsWith('.md') && !includeRawProposals && !rawDir;
+
+        if (isSingleMdFile) {
+          const targetPath = path.isAbsolute(rawPath)
+            ? path.resolve(rawPath)
+            : path.resolve(session.workspacePath, rawPath);
+          await mkdir(path.dirname(targetPath), { recursive: true });
+          await writeFile(targetPath, bundle.markdown, 'utf8');
+          return c.json({
+            markdown: bundle.markdown,
+            suggestedDir: bundle.suggestedDir,
+            files: bundle.files,
+            savedPath: targetPath,
+            savedFiles: [targetPath],
+          });
+        }
+
+        // Folder export: write design.md + proposals/*.md into the target directory
+        const dirInput = rawDir || (rawPath.toLowerCase().endsWith('.md') ? path.dirname(rawPath) : rawPath);
+        const mainFileName =
+          !rawDir && rawPath.toLowerCase().endsWith('.md') ? path.basename(rawPath) : 'design.md';
+        const targetDir = path.isAbsolute(dirInput)
+          ? path.resolve(dirInput)
+          : path.resolve(session.workspacePath, dirInput);
+
+        const savedFiles: string[] = [];
+        for (const f of bundle.files) {
+          const rel = f.relativePath === 'design.md' ? mainFileName : f.relativePath;
+          const dest = path.resolve(targetDir, rel);
+          await mkdir(path.dirname(dest), { recursive: true });
+          await writeFile(dest, f.content, 'utf8');
+          savedFiles.push(dest);
+        }
+
+        return c.json({
+          markdown: bundle.markdown,
+          suggestedDir: bundle.suggestedDir,
+          files: bundle.files,
+          savedDir: targetDir,
+          savedPath: savedFiles[0],
+          savedFiles,
+        });
       }
 
-      return c.json({ markdown });
+      return c.json({
+        markdown: bundle.markdown,
+        suggestedDir: bundle.suggestedDir,
+        files: bundle.files,
+      });
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
     }
