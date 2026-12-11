@@ -19,11 +19,9 @@ Before starting a complex Tech Design, RFC, or risky refactor, many senior engin
 **Spec Council** replaces terminal sprawl with a focused, local-first web workbench (`http://localhost:3000`) that **stops cleanly at Tech Design sign-off** — never modifying your code or creating Git merge conflicts.
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 22, 'padding': 8}}}%%
 flowchart LR
-    A["1. Select Local Repo<br/>& Agent × Model Roster"] --> B["2. Parallel Read-Only<br/>Codebase Exploration"]
-    B --> C["3. Broadcast or Targeted<br/>Multi-Round Follow-ups"]
-    C --> D["4. Single or Multi-Leader<br/>Blind Design Diff"]
-    D --> E["5. Refine & Export<br/>design.md + proposals/"]
+    A["1. Repo &<br/>Roster"] --> B["2. Read-Only<br/>Explore"] --> C["3. Follow-up<br/>Rounds"] --> D["4. Blind<br/>Leader Diff"] --> E["5. Export<br/>design.md"]
 ```
 
 ---

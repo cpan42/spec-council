@@ -19,11 +19,9 @@
 **Spec Council** 把这套工作流收拢进一个极简的本地 Web 工作台（`http://localhost:3000`），并**明确止步于 Tech Design 定稿导出 `design.md`**——绝不修改你的业务代码，也不卷入多 Agent 写代码合并冲突。
 
 ```mermaid
+%%{init: {'flowchart': {'rankSpacing': 22, 'padding': 8}}}%%
 flowchart LR
-    A["1. 选择本地仓库<br/>与 Agent × Model 阵容"] --> B["2. 多 Agent 并行<br/>只读探索真实代码库"]
-    B --> C["3. 广播或定向<br/>多轮会话续接追问"]
-    C --> D["4. 单/多 Leader<br/>匿名盲审 Design Diff"]
-    D --> E["5. 迭代定稿并导出<br/>design.md + proposals/"]
+    A["1. 选仓库与<br/>阵容"] --> B["2. 并行只读<br/>探索"] --> C["3. 多轮追问<br/>续接"] --> D["4. Leader<br/>匿名盲审"] --> E["5. 导出<br/>design.md"]
 ```
 
 ---
