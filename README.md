@@ -24,6 +24,21 @@ flowchart LR
 
 ---
 
+## How It Works (Under the Hood)
+
+Spec Council is a thin, local-only orchestration server (**Node.js + Hono + React**) that talks directly to the **official, unmodified CLI binaries** already installed on your machine — **no OAuth token scraping, no reverse-engineered API proxies, and no cloud relay**:
+
+1. **Official Headless / Streaming JSON Mode**: Each council member (and each Leader) is spawned directly via `child_process.spawn` (no shell interpolation) in its CLI's official non-interactive JSON-streaming mode:
+   - `claude -p --output-format stream-json --include-partial-messages` (prompt piped over `stdin`)
+   - `codex exec --json -` (prompt piped over `stdin`)
+   - `opencode run --format json` (prompt piped over `stdin`)
+   - `agy --input-format stream-json --output-format stream-json` (NDJSON prompt over `stdin`, avoiding OS `ARG_MAX` limits)
+2. **Normalized Event Stream & Clean Outputs**: Each thin adapter parses its CLI's native NDJSON stream into unified events (`tool_use`, `thinking`, `text_delta`, `servedModel`, `sessionId`), demotes pre-tool narration (e.g. *"Let me read file X..."*) into the collapsible activity log so the final Markdown stays clean, and fans updates out to the browser via **SSE**.
+3. **Native Multi-Turn Session Resume**: After Round 1, Spec Council binds each CLI's native session/thread/conversation ID (`--resume`, `exec resume`, `-s`, `-r`) so broadcast follow-ups, targeted follow-ups, and Leader refinements keep full codebase context without re-explaining everything.
+4. **Defense-in-Depth Read-Only Safety**: Every CLI runs with its native read-only / plan flags plus external MCP disabled by default (`--strict-mcp-config`, `mcp_servers={}`), backed by pre/post `git status` + `git diff HEAD` snapshots on both member rounds and Leader turns. All subprocesses are owned by the local backend (surviving browser refreshes) and saved as atomic JSON files in `~/.spec-council/sessions/`.
+
+---
+
 ## Core Features
 
 - **Zero Extra API Keys**: Reuses your already-authenticated local CLI subscriptions (`claude`, `codex`, `opencode`, `agy`).
