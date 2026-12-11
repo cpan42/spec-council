@@ -278,16 +278,33 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
           <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
             <Sparkles className="h-3 w-3" /> Templates:
           </span>
-          {PROMPT_TEMPLATES.map((tpl) => (
+          {PROMPT_TEMPLATES.map((tpl) => {
+            const isActive = prompt.trim() === tpl.body.trim();
+            return (
+              <button
+                key={tpl.name}
+                type="button"
+                onClick={() => setPrompt(isActive ? '' : tpl.body)}
+                className={`rounded border px-2 py-0.5 text-[11px] transition ${
+                  isActive
+                    ? 'border-indigo-500/70 bg-indigo-500/20 text-indigo-200'
+                    : 'border-zinc-700/80 bg-zinc-900 text-zinc-300 hover:border-indigo-500/60 hover:text-indigo-200'
+                }`}
+              >
+                {tpl.name}
+              </button>
+            );
+          })}
+          {prompt.trim() && (
             <button
-              key={tpl.name}
               type="button"
-              onClick={() => setPrompt((prev) => (prev.trim() ? `${prev}\n\n${tpl.body}` : tpl.body))}
-              className="rounded border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+              onClick={() => setPrompt('')}
+              className="ml-auto text-[11px] text-zinc-500 transition hover:text-zinc-300"
+              title="Clear prompt"
             >
-              {tpl.name}
+              Clear
             </button>
-          ))}
+          )}
         </div>
 
         {/* Attached reference files (collapsed by default so they never clutter the editor) */}
