@@ -20,6 +20,7 @@ import {
   Square,
   Terminal,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { AgentInfo, AttachedImage, CouncilSession, LeaderReview } from '@shared/types';
 import { api } from '../api/client';
@@ -50,6 +51,9 @@ export function LeaderLauncher({
   const [judgePrompt, setJudgePrompt] = useState(defaultJudgePrompt);
   const [promptTouched, setPromptTouched] = useState(false);
   const [promptExpanded, setPromptExpanded] = useState(false);
+  const [previewSection, setPreviewSection] = useState<'context' | 'proposals' | null>(null);
+  const [previewMode, setPreviewMode] = useState<'preview' | 'raw'>('preview');
+  const [previewCopied, setPreviewCopied] = useState(false);
   const [runningJudge, setRunningJudge] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,13 +64,16 @@ export function LeaderLauncher({
   }, [defaultJudgePrompt, promptTouched]);
 
   useEffect(() => {
-    if (!promptExpanded) return;
+    if (!promptExpanded && !previewSection) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPromptExpanded(false);
+      if (e.key === 'Escape') {
+        if (previewSection) setPreviewSection(null);
+        else setPromptExpanded(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [promptExpanded]);
+  }, [promptExpanded, previewSection]);
 
   const completedMembersCount = session.members.filter((m) =>
     session.rounds.some((r) => r.responses[m.id]?.status === 'done' && r.responses[m.id]?.content.trim()),
@@ -91,6 +98,53 @@ export function LeaderLauncher({
     String.fromCharCode(65 + i),
   ).join('/');
   const isPromptModified = Boolean(defaultJudgePrompt && judgePrompt.trim() !== defaultJudgePrompt.trim());
+
+  const buildContextPreview = () => {
+    const lines = session.rounds.map((r) => {
+      const tag = r.index === 1 ? 'Initial Problem Statement' : `Follow-up Round #${r.index} (${r.kind})`;
+      return `### ${tag}\n${r.prompt.trim()}`;
+    });
+    return `# Problem & Follow-Up Context\n\n${lines.join('\n\n')}`;
+  };
+
+  const buildProposalsPreview = () => {
+    const isEligible = (resp?: { status: string; content: string }) => {
+      if (!resp || !resp.content.trim()) return false;
+      return includePartialResponses ? true : resp.status === 'done';
+    };
+    const participating = session.members.filter((m) => session.rounds.some((r) => isEligible(r.responses[m.id])));
+    const blocks = participating.map((m, idx) => {
+      const letter = String.fromCharCode(65 + idx);
+      const label = blindMode ? `Proposal ${letter}` : `${m.label} (${m.agentId}/${m.model})`;
+      const chunks: string[] = [];
+      let anyPartial = false;
+      for (const r of session.rounds) {
+        const resp = r.responses[m.id];
+        if (!isEligible(resp)) continue;
+        const isPartial = resp.status !== 'done';
+        if (isPartial) anyPartial = true;
+        const banner = isPartial
+          ? `> ⚠️ **[DEGRADED / PARTIAL RESPONSE — status: \`${resp.status}\`]**\n\n`
+          : '';
+        if (session.rounds.length > 1) {
+          chunks.push(
+            `### Round #${r.index}${r.kind === 'targeted' ? ` (Targeted prompt: ${r.prompt.trim().slice(0, 120)})` : ''}\n\n${banner}${resp.content.trim()}`,
+          );
+        } else {
+          chunks.push(`${banner}${resp.content.trim()}`);
+        }
+      }
+      return `## ${label}${anyPartial ? ' [DEGRADED / PARTIAL]' : ''}\n\n${chunks.join('\n\n')}`;
+    });
+    return `# Competing Proposals (${participating.length})\n\n${blocks.join('\n\n---\n\n')}`;
+  };
+
+  const previewContent =
+    previewSection === 'context'
+      ? buildContextPreview()
+      : previewSection === 'proposals'
+        ? buildProposalsPreview()
+        : '';
 
   const handleRunJudge = async () => {
     if (selectedLeaders.length === 0) return setError('Select at least one Leader LLM.');
@@ -232,22 +286,35 @@ export function LeaderLauncher({
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <div className="flex items-center gap-1.5 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-indigo-200">
+                  <button
+                    type="button"
+                    onClick={() => setPromptExpanded(true)}
+                    className="group flex items-center gap-1.5 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-left text-indigo-200 transition hover:border-indigo-400/70 hover:bg-indigo-500/15"
+                    title="Click to expand & edit Leader prompt"
+                  >
                     <span className="flex h-4 w-4 items-center justify-center rounded-full bg-indigo-500/30 font-mono text-[10px] font-bold">
                       1
                     </span>
                     <div>
                       <div className="font-medium leading-tight">Your Leader Prompt</div>
                       <div className="text-[10px] text-indigo-300/75">
-                        {judgePrompt.trim() ? 'Edited above' : 'Default rubric fallback'}
+                        {judgePrompt.trim() ? 'Editable above' : 'Default rubric fallback'}
                       </div>
                     </div>
-                  </div>
+                  </button>
 
                   <span className="px-0.5 font-mono text-xs text-zinc-600">+</span>
 
-                  <div className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-zinc-300">
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewMode('preview');
+                      setPreviewSection('context');
+                    }}
+                    className="group flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-left text-zinc-300 transition hover:border-indigo-500/50 hover:bg-zinc-900 hover:text-zinc-100"
+                    title="Click to inspect read-only Problem & Follow-Up Context"
+                  >
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400 group-hover:bg-indigo-500/25 group-hover:text-indigo-200">
                       2
                     </span>
                     <div>
@@ -255,15 +322,24 @@ export function LeaderLauncher({
                         # Problem &amp; Follow-Up Context
                       </div>
                       <div className="text-[10px] text-zinc-500">
-                        Auto-appended · {session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'}
+                        Auto-appended · {session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'} · Click to inspect
                       </div>
                     </div>
-                  </div>
+                    <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:text-indigo-300" />
+                  </button>
 
                   <span className="px-0.5 font-mono text-xs text-zinc-600">+</span>
 
-                  <div className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-zinc-300">
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewMode('preview');
+                      setPreviewSection('proposals');
+                    }}
+                    className="group flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-left text-zinc-300 transition hover:border-indigo-500/50 hover:bg-zinc-900 hover:text-zinc-100"
+                    title="Click to inspect read-only Competing Proposals payload"
+                  >
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400 group-hover:bg-indigo-500/25 group-hover:text-indigo-200">
                       3
                     </span>
                     <div>
@@ -274,10 +350,12 @@ export function LeaderLauncher({
                         Auto-appended ·{' '}
                         {blindMode
                           ? `Shuffled Blind (${blindPreviewLabels ? `Proposal ${blindPreviewLabels}${eligibleMembersCount > 3 ? '/…' : ''}` : 'A/B'})`
-                          : 'Real agent/model names'}
+                          : 'Real agent/model names'}{' '}
+                        · Click to inspect
                       </div>
                     </div>
-                  </div>
+                    <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:text-indigo-300" />
+                  </button>
                 </div>
               </div>
             </div>
@@ -312,6 +390,94 @@ export function LeaderLauncher({
           </div>
         </div>
       </div>
+
+      {/* Read-only preview modal for auto-appended Leader input sections (#2 Context / #3 Proposals) */}
+      {previewSection && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setPreviewSection(null)}
+        >
+          <div
+            className="flex h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-500/20 font-mono text-[11px] font-bold text-indigo-300">
+                  {previewSection === 'context' ? '2' : '3'}
+                </span>
+                <div>
+                  <h4 className="font-mono text-sm font-semibold text-zinc-100">
+                    {previewSection === 'context'
+                      ? '# Problem & Follow-Up Context'
+                      : `# Competing Proposals (${eligibleMembersCount})`}
+                  </h4>
+                  <p className="text-[11px] text-zinc-500">
+                    Read-only preview · {previewContent.length.toLocaleString()} chars
+                    {previewSection === 'proposals' && blindMode
+                      ? ' · Actual Proposal A/B order is randomly shuffled when launched'
+                      : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-900 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('preview')}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
+                      previewMode === 'preview' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Eye className="h-3 w-3" /> Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('raw')}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
+                      previewMode === 'raw' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Code2 className="h-3 w-3" /> Raw
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(previewContent);
+                    setPreviewCopied(true);
+                    setTimeout(() => setPreviewCopied(false), 1500);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                >
+                  {previewCopied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  {previewCopied ? 'Copied' : 'Copy'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSection(null)}
+                  className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  title="Close (Esc)"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5">
+              {previewMode === 'preview' ? (
+                <div className="mx-auto max-w-3xl">
+                  <MarkdownView content={previewContent} />
+                </div>
+              ) : (
+                <pre className="whitespace-pre-wrap rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 font-mono text-xs leading-relaxed text-zinc-200">
+                  {previewContent}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Expanded fullscreen Judge Prompt editor */}
       {promptExpanded && (
