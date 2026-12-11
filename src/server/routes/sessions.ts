@@ -38,9 +38,11 @@ export function createSessionRoutes(
         members: Array.isArray(body.members) ? body.members : [],
       });
 
-      if (typeof body.initialPrompt === 'string' && body.initialPrompt.trim()) {
+      const initialImages = Array.isArray(body.images) ? body.images : undefined;
+      if ((typeof body.initialPrompt === 'string' && body.initialPrompt.trim()) || initialImages?.length) {
         await orchestrator.dispatchRound(session.id, {
-          prompt: body.initialPrompt,
+          prompt: typeof body.initialPrompt === 'string' ? body.initialPrompt : '',
+          images: initialImages,
           kind: 'initial',
         });
       }
@@ -68,6 +70,7 @@ export function createSessionRoutes(
       const body = await c.req.json();
       const round = await orchestrator.dispatchRound(c.req.param('id'), {
         prompt: String(body.prompt ?? ''),
+        images: Array.isArray(body.images) ? body.images : undefined,
         kind: body.kind,
         targetMemberIds: Array.isArray(body.targetMemberIds) ? body.targetMemberIds : undefined,
       });

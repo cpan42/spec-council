@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -8,6 +8,7 @@ import {
   Columns2,
   Copy,
   Eye,
+  ImagePlus,
   Maximize2,
   MessageSquarePlus,
   RotateCcw,
@@ -17,10 +18,10 @@ import {
   Square,
   Terminal,
 } from 'lucide-react';
-import type { CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
+import type { AttachedImage, CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
 import { api } from '../api/client';
 import { MarkdownView } from './MarkdownView';
-import { PromptDisplay } from './PromptDisplay';
+import { extractPastedImages, ImageThumbnailStrip, PromptDisplay } from './PromptDisplay';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
 interface ResponseBoardProps {
@@ -34,9 +35,30 @@ export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseB
 
   // Follow-up state
   const [followUpPrompt, setFollowUpPrompt] = useState('');
+  const [followUpImages, setFollowUpImages] = useState<AttachedImage[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [targetMemberIds, setTargetMemberIds] = useState<string[]>(() => session.members.map((m) => m.id));
   const [sendingFollowUp, setSendingFollowUp] = useState(false);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadImages = async (files: File[]) => {
+    if (files.length === 0) return;
+    setUploadingImage(true);
+    setFollowUpError(null);
+    try {
+      const uploaded: AttachedImage[] = [];
+      for (const f of files) {
+        const { image } = await api.uploadImage(f);
+        uploaded.push(image);
+      }
+      setFollowUpImages((prev) => [...prev, ...uploaded]);
+    } catch (err) {
+      setFollowUpError((err as Error).message);
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   useEffect(() => {
     setTargetMemberIds(session.members.map((m) => m.id));
@@ -66,16 +88,18 @@ export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseB
   };
 
   const handleFollowUp = async () => {
-    if (!followUpPrompt.trim() || targetMemberIds.length === 0) return;
+    if ((!followUpPrompt.trim() && followUpImages.length === 0) || targetMemberIds.length === 0) return;
     setSendingFollowUp(true);
     setFollowUpError(null);
     try {
       await api.dispatchRound(session.id, {
         prompt: followUpPrompt.trim(),
+        images: followUpImages.length > 0 ? followUpImages : undefined,
         kind: isBroadcast ? 'broadcast' : 'targeted',
         targetMemberIds,
       });
       setFollowUpPrompt('');
+      setFollowUpImages([]);
     } catch (err) {
       setFollowUpError((err as Error).message);
     } finally {
@@ -226,11 +250,49 @@ export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseB
 
         {followUpError && <div className="mb-2 text-xs text-red-400">{followUpError}</div>}
 
+        {followUpImages.length > 0 && (
+          <div className="mb-2">
+            <ImageThumbnailStrip
+              images={followUpImages}
+              size="sm"
+              onRemove={(id) => setFollowUpImages((prev) => prev.filter((img) => img.id !== id))}
+            />
+          </div>
+        )}
+
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length) void handleUploadImages(Array.from(e.target.files));
+            e.target.value = '';
+          }}
+        />
+
         <div className="flex items-end gap-2">
+          <button
+            type="button"
+            onClick={() => imageInputRef.current?.click()}
+            disabled={uploadingImage}
+            className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-400 transition hover:border-indigo-500/60 hover:text-indigo-200 disabled:opacity-45"
+            title="Attach image (or press ⌘V to paste screenshot)"
+          >
+            <ImagePlus className="h-4 w-4" />
+          </button>
           <textarea
             id="council-followup-input"
             value={followUpPrompt}
             onChange={(e) => setFollowUpPrompt(e.target.value)}
+            onPaste={(e) => {
+              const pasted = extractPastedImages(e);
+              if (pasted.length > 0) {
+                e.preventDefault();
+                void handleUploadImages(pasted);
+              }
+            }}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                 e.preventDefault();
@@ -240,14 +302,19 @@ export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseB
             rows={2}
             placeholder={
               isBroadcast
-                ? 'Broadcast follow-up to all council members (preserves each CLI session context)…'
-                : `Send targeted follow-up to ${targetMemberIds.length} selected member(s)…`
+                ? 'Broadcast follow-up to all council members (⌘V to paste screenshot)…'
+                : `Send targeted follow-up to ${targetMemberIds.length} selected member(s) (⌘V to paste screenshot)…`
             }
             className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
           />
           <button
             type="button"
-            disabled={sendingFollowUp || !followUpPrompt.trim() || targetMemberIds.length === 0}
+            disabled={
+              sendingFollowUp ||
+              uploadingImage ||
+              (!followUpPrompt.trim() && followUpImages.length === 0) ||
+              targetMemberIds.length === 0
+            }
             onClick={() => void handleFollowUp()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -426,7 +493,7 @@ function MemberTurnItem({
           </div>
         </div>
         <div className="mt-1">
-          <PromptDisplay prompt={round.prompt} compact />
+          <PromptDisplay prompt={round.prompt} images={round.images} compact />
         </div>
       </div>
 

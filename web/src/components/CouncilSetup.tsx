@@ -15,11 +15,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { AgentInfo, CouncilSession } from '@shared/types';
+import type { AgentInfo, AttachedImage, CouncilSession } from '@shared/types';
 import { api, type WorkspaceInspectResult } from '../api/client';
 import { AgentPicker, type SelectedAgentMember } from './AgentPicker';
 import { FolderBrowserModal } from './FolderBrowserModal';
-import { formatByteSize } from './PromptDisplay';
+import { extractPastedImages, formatByteSize, ImageThumbnailStrip } from './PromptDisplay';
 
 interface CouncilSetupProps {
   agents: AgentInfo[];
@@ -75,6 +75,8 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
   const [selectedMembers, setSelectedMembers] = useState<SelectedAgentMember[]>([]);
   const [prompt, setPrompt] = useState('');
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
+  const [attachedImages, setAttachedImages] = useState<AttachedImage[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -108,13 +110,43 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
     return () => clearTimeout(t);
   }, [workspacePath]);
 
+  const uploadImageFiles = async (imageFiles: File[]) => {
+    if (imageFiles.length === 0) return;
+    setUploadingImage(true);
+    const warnings: string[] = [];
+    const uploaded: AttachedImage[] = [];
+    for (const file of imageFiles) {
+      try {
+        const { image } = await api.uploadImage(file);
+        uploaded.push(image);
+      } catch (err) {
+        warnings.push(`"${file.name || 'image'}": ${(err as Error).message}`);
+      }
+    }
+    if (uploaded.length > 0) {
+      setAttachedImages((prev) => [...prev, ...uploaded]);
+    }
+    if (warnings.length > 0) setError(warnings.join(' '));
+    else setError(null);
+    setUploadingImage(false);
+  };
+
   const importFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);
     if (files.length === 0) return;
+    const imageFiles = files.filter(
+      (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(f.name),
+    );
+    const textFiles = files.filter((f) => !imageFiles.includes(f));
+
+    if (imageFiles.length > 0) {
+      await uploadImageFiles(imageFiles);
+    }
+
     const next: AttachedFile[] = [];
     const warnings: string[] = [];
 
-    for (const file of files) {
+    for (const file of textFiles) {
       if (file.size > MAX_ATTACH_BYTES) {
         warnings.push(`"${file.name}" exceeds 512 KB (${formatByteSize(file.size)}) and was skipped.`);
         continue;
@@ -143,7 +175,7 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
     }
     if (warnings.length > 0) {
       setError(warnings.join(' '));
-    } else {
+    } else if (imageFiles.length === 0) {
       setError(null);
     }
   };
@@ -166,15 +198,16 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
 
   const canSubmit =
     !submitting &&
+    !uploadingImage &&
     selectedMembers.length > 0 &&
-    Boolean(prompt.trim() || attachedFiles.length > 0) &&
+    Boolean(prompt.trim() || attachedFiles.length > 0 || attachedImages.length > 0) &&
     !workspaceInvalid;
 
   const handleSubmit = async () => {
     if (workspaceInvalid) return setError('The specified local directory does not exist (or leave it empty for General mode).');
     if (selectedMembers.length === 0) return setError('Select at least one Agent × Model member.');
-    if (!prompt.trim() && attachedFiles.length === 0) {
-      return setError('Enter a prompt or attach at least one reference file.');
+    if (!prompt.trim() && attachedFiles.length === 0 && attachedImages.length === 0) {
+      return setError('Enter a prompt or attach at least one reference file or image.');
     }
 
     setSubmitting(true);
@@ -188,7 +221,11 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
         .find(Boolean);
       const title =
         firstLine?.slice(0, 80) ||
-        (attachedFiles.length > 0 ? `Review: ${attachedFiles.map((f) => f.name).join(', ')}`.slice(0, 80) : undefined);
+        (attachedFiles.length > 0
+          ? `Review: ${attachedFiles.map((f) => f.name).join(', ')}`.slice(0, 80)
+          : attachedImages.length > 0
+            ? `Image: ${attachedImages.map((i) => i.name).join(', ')}`.slice(0, 80)
+            : undefined);
 
       const { session } = await api.createSession({
         title,
@@ -199,6 +236,7 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
           label: m.label,
         })),
         initialPrompt,
+        images: attachedImages.length > 0 ? attachedImages : undefined,
       });
       setComposerExpanded(false);
       onSessionCreated(session);
@@ -237,8 +275,16 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
             <label className="text-sm font-semibold text-zinc-100">3. Prompt &amp; Context</label>
             {attachedFiles.length > 0 && (
               <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
-                {attachedFiles.length} file{attachedFiles.length > 1 ? 's' : ''} attached
+                {attachedFiles.length} file{attachedFiles.length > 1 ? 's' : ''}
               </span>
+            )}
+            {attachedImages.length > 0 && (
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                {attachedImages.length} image{attachedImages.length > 1 ? 's' : ''}
+              </span>
+            )}
+            {uploadingImage && (
+              <span className="text-[11px] text-zinc-400">Saving image…</span>
             )}
           </div>
           <div className="flex items-center gap-1.5">
@@ -306,10 +352,17 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
           )}
         </div>
 
-        {/* Attached reference files (collapsed by default so they never clutter the editor) */}
-        {attachedFiles.length > 0 && (
+        {/* Attached images & reference files */}
+        {(attachedImages.length > 0 || attachedFiles.length > 0) && (
           <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+            {attachedImages.length > 0 && (
+              <ImageThumbnailStrip
+                images={attachedImages}
+                onRemove={(id) => setAttachedImages((prev) => prev.filter((img) => img.id !== id))}
+              />
+            )}
+            {attachedFiles.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
               {attachedFiles.map((f) => {
                 const isPreviewing = previewFileId === f.id;
                 return (
@@ -349,7 +402,8 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
                   </div>
                 );
               })}
-            </div>
+              </div>
+            )}
 
             {previewFile && (
               <div className="space-y-1">
@@ -380,6 +434,13 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            onPaste={(e) => {
+              const pasted = extractPastedImages(e);
+              if (pasted.length > 0) {
+                e.preventDefault();
+                void uploadImageFiles(pasted);
+              }
+            }}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                 e.preventDefault();
@@ -387,7 +448,7 @@ export function CouncilSetup({ agents, defaultWorkspacePath, onSessionCreated }:
               }
             }}
             rows={expanded ? undefined : 11}
-            placeholder="Write your Tech Design question, research topic, brainstorming brief, or general Q&A prompt… (You can also drag & drop or click Import File to attach reference documents)"
+            placeholder="Write your prompt… (⌘V to paste screenshots, or drag & drop / Import File to attach images & documents)"
             className={`w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3.5 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none ${
               expanded ? 'h-full flex-1 resize-none' : 'min-h-[260px] resize-y'
             }`}

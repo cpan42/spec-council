@@ -54,6 +54,7 @@ export class OpenCodeAdapter implements AgentAdapter {
 
   buildArgs(options: AdapterRunOptions): string[] {
     const args = ['run', '--format', 'json', '--agent', 'plan', '--dir', options.workspacePath];
+    for (const img of options.imagePaths ?? []) args.push('-f', img);
     if (!isDefaultModel(options.model)) args.push('-m', options.model);
     if (options.resumeSessionId) args.push('-s', options.resumeSessionId);
     return args;

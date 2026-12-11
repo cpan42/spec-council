@@ -1,6 +1,7 @@
 import type {
   AgentId,
   AgentInfo,
+  AttachedImage,
   CouncilRound,
   CouncilSession,
   LeaderReview,
@@ -64,11 +65,29 @@ export const api = {
 
   getSession: (id: string) => request<{ session: CouncilSession }>(`/api/sessions/${encodeURIComponent(id)}`),
 
+  uploadImage: async (file: File): Promise<{ image: AttachedImage }> => {
+    const form = new FormData();
+    form.append('file', file, file.name || `paste-${Date.now()}.png`);
+    const res = await fetch('/api/attachments/image', { method: 'POST', body: form });
+    if (!res.ok) {
+      let message = `HTTP ${res.status}`;
+      try {
+        const err = (await res.json()) as { error?: string };
+        if (err.error) message = err.error;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(message);
+    }
+    return (await res.json()) as { image: AttachedImage };
+  },
+
   createSession: (payload: {
     title?: string;
     workspacePath: string;
     members: Array<{ agentId: AgentId; model: string; label?: string }>;
     initialPrompt?: string;
+    images?: AttachedImage[];
   }) =>
     request<{ session: CouncilSession }>('/api/sessions', {
       method: 'POST',
@@ -80,7 +99,12 @@ export const api = {
 
   dispatchRound: (
     sessionId: string,
-    payload: { prompt: string; kind?: 'initial' | 'broadcast' | 'targeted'; targetMemberIds?: string[] },
+    payload: {
+      prompt: string;
+      images?: AttachedImage[];
+      kind?: 'initial' | 'broadcast' | 'targeted';
+      targetMemberIds?: string[];
+    },
   ) =>
     request<{ round: CouncilRound }>(`/api/sessions/${encodeURIComponent(sessionId)}/rounds`, {
       method: 'POST',

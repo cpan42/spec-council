@@ -515,4 +515,32 @@ describe('CLI JSONL stream parsers', () => {
     expect(activities.some((a) => a.includes('Checking package.json...'))).toBe(true);
     expect(activities.some((a) => a.startsWith('thinking:Inspecting fields'))).toBe(true);
   });
+
+  it('forwards imagePaths natively across all 6 CLI adapters', () => {
+    const img = '/tmp/attachments/img_test_1.png';
+    const base = { workspacePath: '/repo', prompt: 'Inspect screenshot', model: 'default', imagePaths: [img] };
+
+    const claudeArgs = new ClaudeAdapter().buildArgs(base);
+    expect(claudeArgs).toContain('--add-dir');
+    expect(claudeArgs).toContain('/tmp/attachments');
+
+    const codexArgs = new CodexAdapter().buildArgs(base);
+    expect(codexArgs).toContain('-i');
+    expect(codexArgs).toContain(img);
+
+    const ocArgs = new OpenCodeAdapter().buildArgs(base);
+    expect(ocArgs).toContain('-f');
+    expect(ocArgs).toContain(img);
+
+    const agyArgs = new AgyAdapter().buildArgs(base);
+    expect(agyArgs).toContain('--add-dir');
+    expect(agyArgs).toContain('/tmp/attachments');
+
+    const cursorArgs = new CursorAdapter().buildArgs(base);
+    expect(cursorArgs).toContain('--add-dir');
+    expect(cursorArgs).toContain('/tmp/attachments');
+
+    const piArgs = new PiAdapter().buildArgs(base);
+    expect(piArgs).toContain(`@${img}`);
+  });
 });

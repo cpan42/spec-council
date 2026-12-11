@@ -87,7 +87,7 @@ Spec Council 本质上是一个极薄的本地编排服务（**Node.js + Hono + 
   - 6 段结构化评判契约：**核心结论 · 共识点 · 方案异同对比矩阵与未决分歧 · 独有风险/盲点与否决条件（Kill Criteria）· 融合推荐方案 · 待人类拍板清单（Human Decision Questions）**；
   - 残缺/报错提案默认隔离，显式勾选纳入时自动注入 `[DEGRADED / PARTIAL]` 警示，杜绝将缺席误读为共识。
 - **实际服务模型（`servedModel`）核验**：自动透出 `default` 解析后的真实模型名，若 CLI 发生静默模型替换则卡片自动黄标预警。
-- **沉浸式 Prompt 编辑器 & 参考文件导入**：支持放大为全屏编辑器、内置多场景模板（Tech Design / Deep Research / 创意发散 / 代码审计 / 通用问答），并支持 `Import File` 或直接拖拽任意文本/代码/文档作为折叠引用附件，既保留完整上下文又不撑乱输入框。
+- **沉浸式 Prompt 编辑器、`⌘V` 贴图与文件导入**：支持全屏放大编辑、多场景模板、拖拽/`Import File` 折叠文档附件，以及直接 **`⌘V` 粘贴剪贴板截图**（纯本地存盘并按 6 家 CLI 原生方式 `-i` / `-f` / `@file` / `--add-dir` 喂给模型，会话中保留可放大缩略图）。
 - **清爽的多文件文件夹导出 + 本地持久化**：
   - 一键导出到独立时间戳目录（`spec-council/YYYYMMDD-HHmmss/`），主文件 `design.md` 保持精炼（含可选 ADR 决策记录），每位成员的原始方案单独落在 `proposals/*.md` 并通过相对链接关联；
   - 所有会话以原子 JSON 持久化在 `~/.spec-council/sessions/`，每个会话与视图拥有独立 URL（`/sessions/<id>/rounds`、`/sessions/<id>/leader`），支持刷新不丢状态与 `⌘ + 点击` 多标签并行打开。

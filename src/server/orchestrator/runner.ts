@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AgentId,
+  AttachedImage,
   CouncilMember,
   CouncilRound,
   CouncilSession,
@@ -175,12 +176,19 @@ export class CouncilOrchestrator {
    */
   async dispatchRound(
     sessionId: string,
-    opts: { prompt: string; kind?: 'initial' | 'broadcast' | 'targeted'; targetMemberIds?: string[] },
+    opts: {
+      prompt: string;
+      images?: AttachedImage[];
+      kind?: 'initial' | 'broadcast' | 'targeted';
+      targetMemberIds?: string[];
+    },
   ): Promise<CouncilRound> {
     const session = await this.getSession(sessionId);
     if (!session) throw new Error(`Session not found: ${sessionId}`);
-    const prompt = opts.prompt.trim();
-    if (!prompt) throw new Error('Prompt cannot be empty');
+    const images = opts.images?.filter((img) => img && typeof img.localPath === 'string' && img.localPath.trim());
+    const rawPrompt = opts.prompt.trim();
+    if (!rawPrompt && !images?.length) throw new Error('Prompt or image attachment is required');
+    const prompt = rawPrompt || 'Please inspect and analyze the attached image(s).';
 
     const targetIds = opts.targetMemberIds?.length
       ? opts.targetMemberIds.filter((id) => session.members.some((m) => m.id === id))
@@ -191,7 +199,9 @@ export class CouncilOrchestrator {
     const kind = opts.kind ?? (index === 1 ? 'initial' : targetIds.length === session.members.length ? 'broadcast' : 'targeted');
 
     if (index === 1 && (session.title === 'New Tech Design Council' || !session.title.trim())) {
-      session.title = deriveSessionTitle(prompt);
+      session.title = rawPrompt
+        ? deriveSessionTitle(rawPrompt)
+        : `Image review: ${images?.map((i) => i.name).join(', ') ?? 'screenshot'}`.slice(0, 80);
     }
 
     const responses: Record<string, MemberResponse> = {};
@@ -204,6 +214,7 @@ export class CouncilOrchestrator {
       index,
       kind,
       prompt,
+      ...(images?.length ? { images } : {}),
       targetMemberIds: targetIds,
       responses,
       createdAt: Date.now(),
@@ -264,11 +275,13 @@ export class CouncilOrchestrator {
     try {
       const adapter = this.registry.get(member.agentId);
       const effectiveWorkspace = session.workspacePath || this.store.emptyWorkspaceDir;
+      const imagePaths = round.images?.map((img) => img.localPath).filter(Boolean);
       const result = await adapter.run(
         {
           workspacePath: effectiveWorkspace,
           model: member.model,
           prompt: round.prompt,
+          imagePaths: imagePaths?.length ? imagePaths : undefined,
           resumeSessionId: member.externalSessionId,
           systemPreamble: session.workspacePath ? READ_ONLY_DESIGN_PREAMBLE : READ_ONLY_GENERAL_PREAMBLE,
           signal: ac.signal,
@@ -620,11 +633,18 @@ export class CouncilOrchestrator {
     try {
       const adapter = this.registry.get(review.leader.agentId);
       const effectiveWorkspace = session.workspacePath || this.store.emptyWorkspaceDir;
+      // On initial Leader evaluation, also pass any images attached in included rounds so the Leader can verify visual claims
+      const leaderImagePaths = !review.leader.externalSessionId
+        ? session.rounds
+            .filter((r) => !review.includedRoundIds.length || review.includedRoundIds.includes(r.id))
+            .flatMap((r) => r.images?.map((img) => img.localPath) ?? [])
+        : [];
       const result = await adapter.run(
         {
           workspacePath: effectiveWorkspace,
           model: review.leader.model,
           prompt,
+          imagePaths: leaderImagePaths.length ? leaderImagePaths : undefined,
           resumeSessionId: review.leader.externalSessionId,
           systemPreamble: session.workspacePath ? READ_ONLY_DESIGN_PREAMBLE : READ_ONLY_GENERAL_PREAMBLE,
           signal: ac.signal,

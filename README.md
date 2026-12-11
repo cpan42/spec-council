@@ -87,7 +87,7 @@ Spec Council is a thin, local-only orchestration server (**Node.js + Hono + Reac
   - Structured 6-section verdict: **Executive Verdict · Consensus · Design Diff Matrix & Unresolved Dissent · Unique Blind Spots & Kill Criteria · Synthesized Recommended Design · Human Decision Questions**.
   - Degraded/partial response guard prevents failed or cancelled drafts from silently polluting consensus.
 - **Served-Model Verification**: Displays the actual model returned by the CLI runtime and warns if silent model fallback occurs.
-- **Rich Prompt Composer with File Import & Templates**: Expandable full-screen editor, built-in templates (Tech Design, Deep Research, Brainstorming, Code Audit, General Q&A), and drag-and-drop / `Import File` support that attaches reference files as collapsed chips without cluttering your prompt.
+- **Rich Prompt Composer with File Import, `⌘V` Screenshot Paste & Templates**: Expandable full-screen editor, built-in templates, drag-and-drop / `Import File` collapsed document chips, and native clipboard screenshot paste (`⌘V`) forwarded to all 6 CLI adapters (`-i`, `-f`, `@file`, `--add-dir`) with lightbox thumbnail previews.
 - **Clean Multi-File Export & Local Persistence**:
   - Exports into a dedicated timestamped folder (`spec-council/YYYYMMDD-HHmmss/`) containing a clean `design.md` (with optional ADR Decision Record) plus one standalone Markdown file per member under `proposals/`.
   - All sessions persist locally in `~/.spec-council/sessions/` with distinct bookmarkable URLs (`/sessions/<id>/rounds`, `/sessions/<id>/leader`).

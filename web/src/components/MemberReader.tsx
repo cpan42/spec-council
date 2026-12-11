@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -7,6 +7,7 @@ import {
   Code2,
   Copy,
   Eye,
+  ImagePlus,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -14,10 +15,10 @@ import {
   Square,
   Terminal,
 } from 'lucide-react';
-import type { CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
+import type { AttachedImage, CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
 import { api } from '../api/client';
 import { MarkdownView } from './MarkdownView';
-import { PromptDisplay } from './PromptDisplay';
+import { extractPastedImages, ImageThumbnailStrip, PromptDisplay } from './PromptDisplay';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
 interface MemberReaderProps {
@@ -29,9 +30,30 @@ export function MemberReader({ session, member }: MemberReaderProps) {
   const [viewMode, setViewMode] = useState<'preview' | 'raw'>('preview');
   const [copiedRoundId, setCopiedRoundId] = useState<string | null>(null);
   const [followUpPrompt, setFollowUpPrompt] = useState('');
+  const [followUpImages, setFollowUpImages] = useState<AttachedImage[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [followUpScope, setFollowUpScope] = useState<'targeted' | 'broadcast'>('targeted');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadImages = async (files: File[]) => {
+    if (files.length === 0) return;
+    setUploadingImage(true);
+    setError(null);
+    try {
+      const uploaded: AttachedImage[] = [];
+      for (const f of files) {
+        const { image } = await api.uploadImage(f);
+        uploaded.push(image);
+      }
+      setFollowUpImages((prev) => [...prev, ...uploaded]);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const memberRounds = session.rounds
     .map((round) => ({ round, response: round.responses[member.id] }))
@@ -48,16 +70,18 @@ export function MemberReader({ session, member }: MemberReaderProps) {
   };
 
   const handleSendFollowUp = async () => {
-    if (!followUpPrompt.trim()) return;
+    if (!followUpPrompt.trim() && followUpImages.length === 0) return;
     setSending(true);
     setError(null);
     try {
       await api.dispatchRound(session.id, {
         prompt: followUpPrompt.trim(),
+        images: followUpImages.length > 0 ? followUpImages : undefined,
         kind: followUpScope,
         targetMemberIds: followUpScope === 'broadcast' ? session.members.map((m) => m.id) : [member.id],
       });
       setFollowUpPrompt('');
+      setFollowUpImages([]);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -200,10 +224,46 @@ export function MemberReader({ session, member }: MemberReaderProps) {
 
           {error && <div className="text-xs text-red-400">{error}</div>}
 
+          {followUpImages.length > 0 && (
+            <ImageThumbnailStrip
+              images={followUpImages}
+              size="sm"
+              onRemove={(id) => setFollowUpImages((prev) => prev.filter((img) => img.id !== id))}
+            />
+          )}
+
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) void handleUploadImages(Array.from(e.target.files));
+              e.target.value = '';
+            }}
+          />
+
           <div className="flex items-end gap-2">
+            <button
+              type="button"
+              onClick={() => imageInputRef.current?.click()}
+              disabled={uploadingImage}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-400 transition hover:border-indigo-500/60 hover:text-indigo-200 disabled:opacity-45"
+              title="Attach image (or press ⌘V to paste screenshot)"
+            >
+              <ImagePlus className="h-4 w-4" />
+            </button>
             <textarea
               value={followUpPrompt}
               onChange={(e) => setFollowUpPrompt(e.target.value)}
+              onPaste={(e) => {
+                const pasted = extractPastedImages(e);
+                if (pasted.length > 0) {
+                  e.preventDefault();
+                  void handleUploadImages(pasted);
+                }
+              }}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                   e.preventDefault();
@@ -213,14 +273,14 @@ export function MemberReader({ session, member }: MemberReaderProps) {
               rows={2}
               placeholder={
                 followUpScope === 'targeted'
-                  ? `Ask ${member.label} a targeted follow-up (preserves native CLI session)…`
-                  : `Broadcast a follow-up to all ${session.members.length} members…`
+                  ? `Ask ${member.label} a targeted follow-up (⌘V to paste screenshot)…`
+                  : `Broadcast a follow-up to all ${session.members.length} members (⌘V to paste screenshot)…`
               }
               className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
             />
             <button
               type="button"
-              disabled={sending || !followUpPrompt.trim()}
+              disabled={sending || uploadingImage || (!followUpPrompt.trim() && followUpImages.length === 0)}
               onClick={() => void handleSendFollowUp()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-45"
             >
@@ -258,7 +318,7 @@ function RoundSection({
           <StatusBadge status={response.status} startedAt={response.startedAt} finishedAt={response.finishedAt} />
         </div>
         <div className="mt-1">
-          <PromptDisplay prompt={round.prompt} />
+          <PromptDisplay prompt={round.prompt} images={round.images} />
         </div>
       </div>
 

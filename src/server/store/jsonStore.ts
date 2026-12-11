@@ -23,16 +23,20 @@ export class JsonSessionStore {
   readonly dir: string;
   /** Guaranteed-empty isolated working directory for General / No-Repository sessions */
   readonly emptyWorkspaceDir: string;
+  /** Local directory storing pasted/uploaded image attachments for CLI multimodal inspection */
+  readonly attachmentsDir: string;
   private writeChains = new Map<string, Promise<void>>();
 
   constructor(dataDir = defaultDataDir()) {
     this.dir = path.join(dataDir, 'sessions');
     this.emptyWorkspaceDir = path.join(dataDir, '_general-workspace');
+    this.attachmentsDir = path.join(dataDir, 'attachments');
   }
 
   async init(): Promise<void> {
     await mkdir(this.dir, { recursive: true });
     await mkdir(this.emptyWorkspaceDir, { recursive: true });
+    await mkdir(this.attachmentsDir, { recursive: true });
   }
 
   private file(id: string): string {

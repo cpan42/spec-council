@@ -63,11 +63,25 @@ export interface GitGuardReport {
   changedFiles?: string[];
 }
 
+export interface AttachedImage {
+  /** Safe filename stored inside ~/.spec-council/attachments/ */
+  id: string;
+  /** Original display filename (e.g. screenshot.png) */
+  name: string;
+  mimeType: string;
+  size: number;
+  /** Absolute local filesystem path for headless CLI adapters */
+  localPath: string;
+  /** Local HTTP URL for browser thumbnail preview (/api/attachments/<id>) */
+  url: string;
+}
+
 export interface CouncilRound {
   id: string;
   index: number;
   kind: 'initial' | 'broadcast' | 'targeted';
   prompt: string;
+  images?: AttachedImage[];
   targetMemberIds: string[];
   responses: Record<string, MemberResponse>;
   gitGuard?: GitGuardReport;

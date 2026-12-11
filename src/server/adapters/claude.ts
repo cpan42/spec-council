@@ -1,5 +1,12 @@
 import type { AgentInfo } from '../../shared/types.js';
-import type { AdapterCallbacks, AdapterRunOptions, AdapterRunResult, AgentAdapter } from './types.js';
+import {
+  appendImagePromptHint,
+  uniqueImageDirs,
+  type AdapterCallbacks,
+  type AdapterRunOptions,
+  type AdapterRunResult,
+  type AgentAdapter,
+} from './types.js';
 import {
   resolveBinary,
   runCapture,
@@ -92,6 +99,9 @@ export class ClaudeAdapter implements AgentAdapter {
       ClaudeAdapter.DISALLOWED_TOOLS.join(','),
     ];
     if (shouldDisableExternalMcp()) args.push('--strict-mcp-config');
+    for (const dir of uniqueImageDirs(options.imagePaths)) {
+      args.push('--add-dir', dir);
+    }
     if (!isDefaultModel(options.model)) args.push('--model', options.model);
     if (options.systemPreamble) args.push('--append-system-prompt', options.systemPreamble);
     if (options.resumeSessionId) args.push('--resume', options.resumeSessionId);
@@ -102,12 +112,13 @@ export class ClaudeAdapter implements AgentAdapter {
     const bin = (await resolveBinary(this.binary)) ?? this.binary;
     const args = this.buildArgs(options);
     const parser = new ClaudeStreamParser(cb);
+    const prompt = appendImagePromptHint(options.prompt, options.imagePaths, 'the Read tool');
 
     const result = await streamProcess({
       bin,
       args,
       cwd: options.workspacePath,
-      stdin: options.prompt, // prompt via stdin avoids argv size limits
+      stdin: prompt, // prompt via stdin avoids argv size limits
       signal: options.signal,
       onLine: (line) => parser.handle(line),
     });

@@ -66,6 +66,9 @@ export class PiAdapter implements AgentAdapter {
     if (options.resumeSessionId) {
       args.push('--session', options.resumeSessionId);
     }
+    for (const img of options.imagePaths ?? []) {
+      args.push(`@${img}`);
+    }
     return args;
   }
 

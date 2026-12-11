@@ -1,5 +1,12 @@
 import type { AgentInfo, AgentModelOption } from '../../shared/types.js';
-import type { AdapterCallbacks, AdapterRunOptions, AdapterRunResult, AgentAdapter } from './types.js';
+import {
+  appendImagePromptHint,
+  uniqueImageDirs,
+  type AdapterCallbacks,
+  type AdapterRunOptions,
+  type AdapterRunResult,
+  type AgentAdapter,
+} from './types.js';
 import { resolveBinary, runCapture, streamProcess, stderrTail, summarizeTool, tryParseJson, truncate } from './proc.js';
 import { DEFAULT_MODEL, isDefaultModel } from './claude.js';
 
@@ -70,6 +77,9 @@ export class CursorAdapter implements AgentAdapter {
       '--workspace',
       options.workspacePath,
     ];
+    for (const dir of uniqueImageDirs(options.imagePaths)) {
+      args.push('--add-dir', dir);
+    }
     if (!isDefaultModel(options.model) && options.model.trim().toLowerCase() !== 'auto') {
       args.push('--model', options.model);
     }
@@ -80,10 +90,11 @@ export class CursorAdapter implements AgentAdapter {
   async run(options: AdapterRunOptions, cb: AdapterCallbacks): Promise<AdapterRunResult> {
     const bin = (await resolveBinary(this.binary)) ?? this.binary;
     const parser = new CursorStreamParser(cb);
-    const prompt =
+    const basePrompt =
       options.systemPreamble && !options.resumeSessionId
         ? `${options.systemPreamble}\n\n---\n\n${options.prompt}`
         : options.prompt;
+    const prompt = appendImagePromptHint(basePrompt, options.imagePaths, 'the read tool');
 
     const result = await streamProcess({
       bin,

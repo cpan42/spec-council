@@ -59,11 +59,12 @@ export class CodexAdapter implements AgentAdapter {
     const common = ['--json', '--skip-git-repo-check', '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"'];
     if (shouldDisableExternalMcp()) common.push('-c', 'mcp_servers={}');
     const modelArgs = isDefaultModel(options.model) ? [] : ['-m', options.model];
+    const imageArgs = (options.imagePaths ?? []).flatMap((p) => ['-i', p]);
     if (options.resumeSessionId) {
       // `exec resume` has no -s/-C flags; sandbox is set via config override and cwd via spawn cwd.
-      return ['exec', 'resume', ...common, ...modelArgs, options.resumeSessionId, '-'];
+      return ['exec', 'resume', ...common, ...modelArgs, ...imageArgs, options.resumeSessionId, '-'];
     }
-    return ['exec', ...common, '-s', 'read-only', '-C', options.workspacePath, ...modelArgs, '-'];
+    return ['exec', ...common, '-s', 'read-only', '-C', options.workspacePath, ...modelArgs, ...imageArgs, '-'];
   }
 
   async run(options: AdapterRunOptions, cb: AdapterCallbacks): Promise<AdapterRunResult> {

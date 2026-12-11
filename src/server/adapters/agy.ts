@@ -1,6 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import type { AgentInfo, AgentModelOption } from '../../shared/types.js';
-import type { AdapterCallbacks, AdapterRunOptions, AdapterRunResult, AgentAdapter } from './types.js';
+import {
+  appendImagePromptHint,
+  uniqueImageDirs,
+  type AdapterCallbacks,
+  type AdapterRunOptions,
+  type AdapterRunResult,
+  type AgentAdapter,
+} from './types.js';
 import { resolveBinary, runCapture, streamProcess, stderrTail, summarizeTool, tryParseJson, truncate } from './proc.js';
 import { DEFAULT_MODEL, isDefaultModel } from './claude.js';
 
@@ -64,6 +71,9 @@ export class AgyAdapter implements AgentAdapter {
       '--sandbox',
       '--disable-slash-commands',
     ];
+    for (const dir of uniqueImageDirs(options.imagePaths)) {
+      args.push('--add-dir', dir);
+    }
     if (!isDefaultModel(options.model)) args.push('--model', options.model);
     if (options.resumeSessionId) args.push('-r', options.resumeSessionId);
     return args;
@@ -75,10 +85,11 @@ export class AgyAdapter implements AgentAdapter {
 
     const agyNote =
       'IMPORTANT: Include your COMPLETE technical design directly in your final response text (do not only link to an external plan artifact file).';
-    const prompt =
+    const basePrompt =
       options.systemPreamble && !options.resumeSessionId
         ? `${options.systemPreamble}\n${agyNote}\n\n---\n\n${options.prompt}`
         : options.prompt;
+    const prompt = appendImagePromptHint(basePrompt, options.imagePaths, 'the read_file tool');
 
     // Stream prompt as NDJSON over stdin to avoid OS ARG_MAX / E2BIG limits on large Leader Judge prompts
     const stdinPayload = `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`;

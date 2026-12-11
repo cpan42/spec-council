@@ -1,15 +1,31 @@
+import path from 'node:path';
 import type { AgentId, AgentInfo, ToolActivity } from '../../shared/types.js';
 
 export interface AdapterRunOptions {
   workspacePath: string;
   model: string;
   prompt: string;
+  /** Optional local absolute paths to attached images for multimodal inspection */
+  imagePaths?: string[];
   /** Existing CLI session/conversation ID for multi-turn resume */
   resumeSessionId?: string;
   /** Optional extra system instructions (used for read-only advisor preamble) */
   systemPreamble?: string;
   /** AbortSignal to cancel the running subprocess cleanly */
   signal?: AbortSignal;
+}
+
+/** Deduplicated parent directories for attached image paths (used with CLI `--add-dir` flags). */
+export function uniqueImageDirs(imagePaths?: string[]): string[] {
+  if (!imagePaths?.length) return [];
+  return [...new Set(imagePaths.map((p) => path.dirname(p)))];
+}
+
+/** Append an explicit read-tool instruction referencing attached local image paths. */
+export function appendImagePromptHint(prompt: string, imagePaths?: string[], toolHint = 'your image/file reading tool'): string {
+  if (!imagePaths?.length) return prompt;
+  const lines = imagePaths.map((p, i) => `- Image ${i + 1}: ${p}`).join('\n');
+  return `${prompt}\n\n[Attached local image(s) — please inspect using ${toolHint}:\n${lines}\n]`;
 }
 
 export interface AdapterCallbacks {
