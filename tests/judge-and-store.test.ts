@@ -78,7 +78,7 @@ describe('buildJudgePrompt & buildExportMarkdown', () => {
       includeDecisionAppendix: true,
       includeRawProposals: true,
     });
-    expect(bundle.suggestedDir).toMatch(/^spec-council\/\d{4}-\d{2}-\d{2}-design-event-bus$/);
+    expect(bundle.suggestedDir).toMatch(/^spec-council\/\d{8}-\d{6}$/);
     expect(bundle.files.map((f) => f.relativePath)).toEqual([
       'design.md',
       'proposals/proposal-a-opencode-deepseek-deepseek-v4-pro.md',

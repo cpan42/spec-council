@@ -153,6 +153,12 @@ export function slugifySegment(raw: string, fallback: string, maxLen = 40): stri
   return cleaned.length > maxLen ? cleaned.slice(0, maxLen).replace(/-+$/g, '') || fallback : cleaned;
 }
 
+function formatLocalTimestamp(ts: number): string {
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+
 /**
  * Build a multi-file export bundle for a session.
  * When `includeRawProposals` is enabled, each member's raw responses are placed in a separate
@@ -167,8 +173,7 @@ export function buildExportBundle(
   } = {},
 ): ExportBundle {
   const dateStr = new Date(session.updatedAt).toISOString().slice(0, 10);
-  const titleSlug = slugifySegment(session.title, session.id, 36);
-  const suggestedDir = `spec-council/${dateStr}-${titleSlug}`;
+  const suggestedDir = `spec-council/${formatLocalTimestamp(session.updatedAt)}`;
 
   const review = opts.reviewId
     ? session.leaderReviews.find((r) => r.id === opts.reviewId)

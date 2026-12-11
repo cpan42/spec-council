@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, FileCheck2, FileText, FolderOutput, X } from 'lucide-react';
+import { Check, Copy, Download, FileCheck2, FileText, Folder, FolderOutput, X } from 'lucide-react';
 import type { CouncilSession } from '@shared/types';
 import { api } from '../api/client';
 
@@ -12,6 +12,11 @@ interface ExportModalProps {
 interface ExportFile {
   relativePath: string;
   content: string;
+}
+
+function formatSize(text: string): string {
+  const bytes = new Blob([text]).size;
+  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
 
 export function ExportModal({ session, initialReviewId, onClose }: ExportModalProps) {
@@ -65,6 +70,8 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
   }, [session.id, reviewId, includeDecisionAppendix, includeRawProposals]);
 
   const activeFile = files.find((f) => f.relativePath === activeFilePath) ?? files[0];
+  const rootFiles = files.filter((f) => !f.relativePath.includes('/'));
+  const proposalFiles = files.filter((f) => f.relativePath.startsWith('proposals/'));
 
   const handleCopy = () => {
     if (!activeFile?.content) return;
@@ -108,10 +115,10 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+      <div className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-800 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <FolderOutput className="h-4 w-4 text-indigo-400" />
             <h3 className="text-sm font-semibold text-zinc-100">Export Tech Design Bundle</h3>
@@ -129,7 +136,7 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
         </div>
 
         {/* Options */}
-        <div className="space-y-3 border-b border-zinc-800 bg-zinc-900/40 px-5 py-3.5 text-xs">
+        <div className="shrink-0 space-y-2.5 border-b border-zinc-800 bg-zinc-900/40 px-5 py-3 text-xs">
           {session.leaderReviews.length > 0 && (
             <div className="flex items-center gap-2">
               <label className="text-zinc-400">Source Leader Review:</label>
@@ -169,46 +176,108 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
           </div>
         </div>
 
-        {/* File selector tabs */}
-        {files.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto border-b border-zinc-800/80 bg-zinc-950 px-5 py-2">
-            {files.map((f) => {
-              const active = f.relativePath === activeFile?.relativePath;
-              return (
-                <button
-                  key={f.relativePath}
-                  type="button"
-                  onClick={() => setActiveFilePath(f.relativePath)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] transition ${
-                    active
-                      ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200'
-                      : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-                  }`}
-                >
-                  <FileText className="h-3 w-3 shrink-0 opacity-75" />
-                  {f.relativePath}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* Main 2-column body: Vertical file tree on left + Markdown preview on right */}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {/* Vertical file tree sidebar */}
+          <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-900/30">
+            <div className="border-b border-zinc-800/70 px-3.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Output Files ({files.length})
+            </div>
+            <div className="flex-1 space-y-1 overflow-y-auto p-2">
+              {rootFiles.map((f) => {
+                const active = f.relativePath === activeFile?.relativePath;
+                return (
+                  <button
+                    key={f.relativePath}
+                    type="button"
+                    onClick={() => setActiveFilePath(f.relativePath)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition ${
+                      active
+                        ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-100'
+                        : 'border-transparent text-zinc-300 hover:bg-zinc-800/70 hover:text-zinc-100'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                      <span className="truncate font-mono text-xs">{f.relativePath}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-zinc-500">{formatSize(f.content)}</span>
+                  </button>
+                );
+              })}
 
-        {/* Preview */}
-        <div className="flex-1 overflow-y-auto p-5">
-          {loading ? (
-            <p className="text-xs text-zinc-500">Generating export bundle…</p>
-          ) : (
-            <pre className="whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 font-mono text-xs leading-relaxed text-zinc-200">
-              {activeFile?.content ?? ''}
-            </pre>
-          )}
+              {proposalFiles.length > 0 && (
+                <div className="pt-2">
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-zinc-400">
+                    <Folder className="h-3.5 w-3.5 text-zinc-500" />
+                    <span className="font-mono">proposals/</span>
+                  </div>
+                  <div className="mt-0.5 space-y-1 pl-3">
+                    {proposalFiles.map((f) => {
+                      const active = f.relativePath === activeFile?.relativePath;
+                      const fileName = f.relativePath.replace(/^proposals\//, '');
+                      return (
+                        <button
+                          key={f.relativePath}
+                          type="button"
+                          onClick={() => setActiveFilePath(f.relativePath)}
+                          title={f.relativePath}
+                          className={`flex w-full items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition ${
+                            active
+                              ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-100'
+                              : 'border-transparent text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-start gap-1.5">
+                            <FileText className="mt-0.5 h-3 w-3 shrink-0 opacity-70" />
+                            <span className="break-all font-mono text-[11px] leading-snug">{fileName}</span>
+                          </span>
+                          <span className="shrink-0 pt-0.5 font-mono text-[10px] text-zinc-500">
+                            {formatSize(f.content)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </aside>
+
+          {/* Right file preview */}
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between border-b border-zinc-800/70 bg-zinc-950 px-4 py-2">
+              <span className="truncate font-mono text-xs text-zinc-300">
+                {outputDir ? `${outputDir.replace(/\/$/, '')}/` : ''}
+                <strong className="text-indigo-300">{activeFile?.relativePath ?? 'design.md'}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                disabled={!activeFile?.content}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+              >
+                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                {copied ? 'Copied' : 'Copy File'}
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              {loading ? (
+                <p className="text-xs text-zinc-500">Generating export bundle…</p>
+              ) : (
+                <pre className="whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 font-mono text-xs leading-relaxed text-zinc-200">
+                  {activeFile?.content ?? ''}
+                </pre>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Footer actions */}
-        <div className="space-y-2 border-t border-zinc-800 bg-zinc-900/60 px-5 py-3.5">
+        <div className="shrink-0 space-y-2 border-t border-zinc-800 bg-zinc-900/60 px-5 py-3.5">
           {error && <div className="text-xs text-red-400">{error}</div>}
           {savedResult && (
-            <div className="space-y-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
               <div className="flex items-center gap-1.5 font-medium">
                 <FileCheck2 className="h-4 w-4 shrink-0" />
                 Wrote {savedResult.savedFiles.length} {savedResult.savedFiles.length === 1 ? 'file' : 'files'} to{' '}
@@ -216,31 +285,22 @@ export function ExportModal({ session, initialReviewId, onClose }: ExportModalPr
               </div>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-zinc-400">Output folder:</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="shrink-0 text-xs font-medium text-zinc-400">Output folder:</label>
             <input
               value={outputDir}
               onChange={(e) => {
                 setUserEditedDir(true);
                 setOutputDir(e.target.value);
               }}
-              placeholder="spec-council/2026-12-11-my-design (relative to workspace or absolute)"
-              className="min-w-[240px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              placeholder="spec-council/20261211-161530"
+              className="min-w-[260px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
             />
-            <button
-              type="button"
-              onClick={handleCopy}
-              disabled={!activeFile?.content}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied' : `Copy ${activeFile?.relativePath.split('/').pop() ?? 'Markdown'}`}
-            </button>
             <button
               type="button"
               onClick={() => void handleSave()}
               disabled={saving || !outputDir.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-45"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-45"
             >
               <Download className="h-3.5 w-3.5" />
               {saving ? 'Writing…' : `Write Folder (${files.length})`}
