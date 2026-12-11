@@ -25,6 +25,7 @@ import { api } from '../api/client';
 import { buildLeaderPath, buildMemberPath } from '../hooks/useRoute';
 import { AgentPicker, type SelectedAgentMember } from './AgentPicker';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ExpandableComposerModal } from './ExpandableComposerModal';
 import { MarkdownView } from './MarkdownView';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
@@ -338,6 +339,7 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   const [chatInput, setChatInput] = useState('');
+  const [chatExpanded, setChatExpanded] = useState(false);
   const [sending, setSending] = useState(false);
   const [chatErr, setChatErr] = useState<string | null>(null);
 
@@ -608,11 +610,20 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
         </div>
       </div>
 
-      {/* Bottom interactive Refine input */}
+      {/* Bottom interactive follow-up input */}
       <div className="shrink-0 border-t border-zinc-800 bg-zinc-900/50 px-6 py-3">
         <div className="mx-auto max-w-4xl">
           {chatErr && <div className="mb-1.5 text-xs text-red-400">{chatErr}</div>}
           <div className="flex items-end gap-2">
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => setChatExpanded(true)}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-400 transition hover:border-indigo-500/60 hover:text-indigo-200 disabled:opacity-45"
+              title="Expand follow-up editor"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
             <textarea
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
@@ -624,7 +635,7 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
               }}
               rows={2}
               disabled={isRunning}
-              placeholder="Refine with this Leader (e.g. 'Answer Decision Q1/Q2, adopt Proposal A risk guard, and output the finalized design')…"
+              placeholder="Follow up with this Leader (preserves conversation context · ⌘↵ to send)…"
               className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
             />
             <button
@@ -634,11 +645,25 @@ export function LeaderReader({ session, review, onExport, onDeleted, onNavigate 
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Send className="h-3.5 w-3.5" />
-              Refine
+              Send
             </button>
           </div>
         </div>
       </div>
+
+      {chatExpanded && (
+        <ExpandableComposerModal
+          title={`Follow-up to Leader (${review.leader.label})`}
+          value={chatInput}
+          onChange={setChatInput}
+          placeholder="Follow up with this Leader (preserves conversation context)…"
+          submitLabel="Send"
+          canSubmit={!sending && !isRunning && Boolean(chatInput.trim())}
+          onSubmit={() => void handleSendChat()}
+          onClose={() => setChatExpanded(false)}
+          error={chatErr}
+        />
+      )}
 
       {confirmDelete && (
         <ConfirmDialog

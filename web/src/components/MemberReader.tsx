@@ -8,6 +8,7 @@ import {
   Copy,
   Eye,
   ImagePlus,
+  Maximize2,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -18,6 +19,7 @@ import {
 import type { AttachedImage, CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
 import { api } from '../api/client';
 import { MarkdownView } from './MarkdownView';
+import { ExpandableComposerModal } from './ExpandableComposerModal';
 import { extractPastedImages, ImageThumbnailStrip, PromptDisplay } from './PromptDisplay';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
@@ -32,6 +34,7 @@ export function MemberReader({ session, member }: MemberReaderProps) {
   const [followUpPrompt, setFollowUpPrompt] = useState('');
   const [followUpImages, setFollowUpImages] = useState<AttachedImage[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [followUpScope, setFollowUpScope] = useState<'targeted' | 'broadcast'>('targeted');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +257,14 @@ export function MemberReader({ session, member }: MemberReaderProps) {
             >
               <ImagePlus className="h-4 w-4" />
             </button>
+            <button
+              type="button"
+              onClick={() => setComposerExpanded(true)}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-400 transition hover:border-indigo-500/60 hover:text-indigo-200"
+              title="Expand follow-up editor"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
             <textarea
               value={followUpPrompt}
               onChange={(e) => setFollowUpPrompt(e.target.value)}
@@ -290,6 +301,32 @@ export function MemberReader({ session, member }: MemberReaderProps) {
           </div>
         </div>
       </div>
+
+      {composerExpanded && (
+        <ExpandableComposerModal
+          title={
+            followUpScope === 'targeted'
+              ? `Follow-up to ${member.label}`
+              : `Broadcast Follow-up to All (${session.members.length})`
+          }
+          value={followUpPrompt}
+          onChange={setFollowUpPrompt}
+          placeholder={
+            followUpScope === 'targeted'
+              ? `Ask ${member.label} a targeted follow-up (⌘V to paste screenshot)…`
+              : `Broadcast a follow-up to all ${session.members.length} members (⌘V to paste screenshot)…`
+          }
+          submitLabel={followUpScope === 'targeted' ? 'Send' : 'Broadcast'}
+          canSubmit={!sending && !uploadingImage && (Boolean(followUpPrompt.trim()) || followUpImages.length > 0)}
+          onSubmit={() => void handleSendFollowUp()}
+          onClose={() => setComposerExpanded(false)}
+          images={followUpImages}
+          uploadingImage={uploadingImage}
+          onUploadImages={(files) => void handleUploadImages(files)}
+          onRemoveImage={(id) => setFollowUpImages((prev) => prev.filter((img) => img.id !== id))}
+          error={error}
+        />
+      )}
     </div>
   );
 }

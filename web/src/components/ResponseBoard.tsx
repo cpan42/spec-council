@@ -21,6 +21,7 @@ import {
 import type { AttachedImage, CouncilMember, CouncilRound, CouncilSession, MemberResponse } from '@shared/types';
 import { api } from '../api/client';
 import { MarkdownView } from './MarkdownView';
+import { ExpandableComposerModal } from './ExpandableComposerModal';
 import { extractPastedImages, ImageThumbnailStrip, PromptDisplay } from './PromptDisplay';
 import { AgentBadge, ServedModelBadge, StatusBadge } from './StatusBadge';
 
@@ -37,6 +38,7 @@ export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseB
   const [followUpPrompt, setFollowUpPrompt] = useState('');
   const [followUpImages, setFollowUpImages] = useState<AttachedImage[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [targetMemberIds, setTargetMemberIds] = useState<string[]>(() => session.members.map((m) => m.id));
   const [sendingFollowUp, setSendingFollowUp] = useState(false);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
@@ -282,6 +284,14 @@ export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseB
           >
             <ImagePlus className="h-4 w-4" />
           </button>
+          <button
+            type="button"
+            onClick={() => setComposerExpanded(true)}
+            className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-400 transition hover:border-indigo-500/60 hover:text-indigo-200"
+            title="Expand follow-up editor"
+          >
+            <Maximize2 className="h-4 w-4" />
+          </button>
           <textarea
             id="council-followup-input"
             value={followUpPrompt}
@@ -323,6 +333,37 @@ export function ResponseBoard({ session, onGoToLeader, onOpenMember }: ResponseB
           </button>
         </div>
       </div>
+
+      {composerExpanded && (
+        <ExpandableComposerModal
+          title={
+            isBroadcast
+              ? `Broadcast Follow-up to All (${session.members.length})`
+              : `Follow-up to ${targetMemberIds.length} Selected Member(s)`
+          }
+          value={followUpPrompt}
+          onChange={setFollowUpPrompt}
+          placeholder={
+            isBroadcast
+              ? 'Broadcast follow-up to all council members (⌘V to paste screenshot)…'
+              : `Send targeted follow-up to ${targetMemberIds.length} selected member(s) (⌘V to paste screenshot)…`
+          }
+          submitLabel={isBroadcast ? 'Broadcast' : 'Send'}
+          canSubmit={
+            !sendingFollowUp &&
+            !uploadingImage &&
+            (Boolean(followUpPrompt.trim()) || followUpImages.length > 0) &&
+            targetMemberIds.length > 0
+          }
+          onSubmit={() => void handleFollowUp()}
+          onClose={() => setComposerExpanded(false)}
+          images={followUpImages}
+          uploadingImage={uploadingImage}
+          onUploadImages={(files) => void handleUploadImages(files)}
+          onRemoveImage={(id) => setFollowUpImages((prev) => prev.filter((img) => img.id !== id))}
+          error={followUpError}
+        />
+      )}
     </div>
   );
 }
