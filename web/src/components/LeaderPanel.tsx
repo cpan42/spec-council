@@ -44,15 +44,10 @@ export function LeaderLauncher({
   const [selectedLeaders, setSelectedLeaders] = useState<SelectedAgentMember[]>([]);
   const [blindMode, setBlindMode] = useState(true);
   const [includePartialResponses, setIncludePartialResponses] = useState(false);
-  const [judgePrompt, setJudgePrompt] = useState(defaultJudgePrompt);
-  const [showPromptEditor, setShowPromptEditor] = useState(false);
+  const [judgePrompt, setJudgePrompt] = useState('');
   const [promptExpanded, setPromptExpanded] = useState(false);
   const [runningJudge, setRunningJudge] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (defaultJudgePrompt && !judgePrompt) setJudgePrompt(defaultJudgePrompt);
-  }, [defaultJudgePrompt]);
 
   useEffect(() => {
     if (!promptExpanded) return;
@@ -89,7 +84,7 @@ export function LeaderLauncher({
       const { reviews } = await api.runJudge(session.id, {
         leaders: selectedLeaders.map((l) => ({ agentId: l.agentId, model: l.model, label: l.label })),
         blindMode,
-        judgePrompt,
+        judgePrompt: judgePrompt.trim() || undefined,
         includePartialResponses,
       });
       onReviewsCreated(reviews);
@@ -122,7 +117,7 @@ export function LeaderLauncher({
             subtitle="Pick one Leader for fast synthesis, or multiple top models to cross-review each other's verdicts."
           />
 
-          <div className="flex flex-wrap items-start justify-between gap-3 border-t border-zinc-800/80 pt-3">
+          <div className="space-y-3 border-t border-zinc-800/80 pt-3">
             <div className="space-y-2">
               <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-200">
                 <input
@@ -151,41 +146,44 @@ export function LeaderLauncher({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowPromptEditor((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300"
-            >
-              {showPromptEditor ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-              Customize Judge & Design Diff Prompt
-            </button>
-          </div>
-
-          {showPromptEditor && (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-zinc-400">
-                  Judge &amp; Design Diff Prompt
-                  <span className="ml-2 font-mono text-zinc-500">
-                    {judgePrompt.length.toLocaleString()} chars
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-zinc-200">Leader Review Prompt</span>
+                  <span className="rounded-full border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-400">
+                    Optional
                   </span>
-                </span>
+                  {judgePrompt.trim() && (
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      {judgePrompt.trim().length.toLocaleString()} chars
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-1.5">
-                  {defaultJudgePrompt && judgePrompt !== defaultJudgePrompt && (
+                  {defaultJudgePrompt && judgePrompt.trim() !== defaultJudgePrompt.trim() && (
                     <button
                       type="button"
                       onClick={() => setJudgePrompt(defaultJudgePrompt)}
-                      className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+                      title="Fill with the default universal comparison rubric so you can customize it"
                     >
-                      <RotateCcw className="h-3 w-3" />
-                      Reset Default
+                      Insert Default Rubric
+                    </button>
+                  )}
+                  {judgePrompt.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setJudgePrompt('')}
+                      className="rounded-md border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200"
+                    >
+                      Clear
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setPromptExpanded(true)}
                     className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
-                    title="Expand Judge Prompt to full-screen editor"
+                    title="Expand Leader Prompt to full-screen editor"
                   >
                     <Maximize2 className="h-3 w-3" />
                     Expand
@@ -195,11 +193,12 @@ export function LeaderLauncher({
               <textarea
                 value={judgePrompt}
                 onChange={(e) => setJudgePrompt(e.target.value)}
-                rows={12}
-                className="min-h-[240px] w-full resize-y rounded-lg border border-zinc-700 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 focus:border-indigo-500 focus:outline-none"
+                rows={4}
+                placeholder="Optional custom instructions for the Leader — leave empty to compare all responses, extract consensus & key differences, surface unique blind spots/risks, and synthesize the strongest unified answer…"
+                className="min-h-[104px] w-full resize-y rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
               />
             </div>
-          )}
+          </div>
 
           {error && (
             <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
@@ -250,14 +249,22 @@ export function LeaderLauncher({
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
-                {defaultJudgePrompt && judgePrompt !== defaultJudgePrompt && (
+                {defaultJudgePrompt && judgePrompt.trim() !== defaultJudgePrompt.trim() && (
                   <button
                     type="button"
                     onClick={() => setJudgePrompt(defaultJudgePrompt)}
-                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset Default
+                    Insert Default Rubric
+                  </button>
+                )}
+                {judgePrompt.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setJudgePrompt('')}
+                    className="rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200"
+                  >
+                    Clear
                   </button>
                 )}
                 <button
@@ -275,7 +282,8 @@ export function LeaderLauncher({
             <textarea
               value={judgePrompt}
               onChange={(e) => setJudgePrompt(e.target.value)}
-              className="min-h-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 p-3.5 font-mono text-xs leading-relaxed text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              placeholder="Optional custom instructions for the Leader — leave empty to compare all responses, extract consensus & key differences, surface unique blind spots/risks, and synthesize the strongest unified answer…"
+              className="min-h-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 p-3.5 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
             />
 
             <div className="flex items-center justify-between">

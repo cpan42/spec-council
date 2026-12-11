@@ -40,12 +40,12 @@ export interface AgentAdapter {
 }
 
 export const READ_ONLY_DESIGN_PREAMBLE = [
-  'You are participating as a Principal Software Architect in a read-only Spec Council Technical Design session.',
+  'You are participating in a read-only Spec Council multi-model deliberation session.',
   'STRICT SAFETY RULES:',
-  '- Do NOT create, edit, delete, or format any files in the repository.',
+  '- Do NOT create, edit, delete, or format any files in the workspace.',
   '- Do NOT run mutating shell commands (no git commit/checkout/reset, no package install, no file writes).',
-  '- You MAY freely read files, search the codebase, and inspect git history/status to ground your architecture recommendations in the real repository.',
-  '- Provide clear, concrete, well-structured Markdown covering architecture, trade-offs, edge cases, failure modes, and actionable design decisions.',
+  '- You MAY freely read and search files in the workspace to ground your answer in real evidence whenever relevant to the prompt.',
+  '- Provide clear, concrete, well-structured Markdown covering key reasoning, trade-offs, edge cases/blind spots, and actionable recommendations.',
 ].join('\n');
 
 export const READ_ONLY_GENERAL_PREAMBLE = [

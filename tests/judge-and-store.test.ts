@@ -71,8 +71,8 @@ describe('buildJudgePrompt & buildExportMarkdown', () => {
     const payload = buildJudgePrompt(sampleSession(), { blindMode: false });
     expect(payload.fullPrompt).toContain('Claude Code · opus');
     expect(payload.fullPrompt).toContain('OpenCode · deepseek-v4-pro');
-    expect(payload.fullPrompt).toContain('Human Decision Questions');
-    expect(payload.fullPrompt).toContain('Kill Criteria');
+    expect(payload.fullPrompt).toContain('Key Differences & Trade-offs');
+    expect(payload.fullPrompt).toContain('Unique Blind Spots');
   });
 
   it('excludes partial/errored responses by default and tags them degraded when opted in', () => {

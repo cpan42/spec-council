@@ -6,30 +6,15 @@ import type {
   RunStatus,
 } from '../../shared/types.js';
 
-export const DEFAULT_JUDGE_PROMPT = `You are acting as a Principal Software Architect judging competing Technical Design proposals for the same problem.
-Carefully analyze the original problem statement, any follow-up rounds, and EVERY proposal below. Ground your critique in verifiable evidence — cite exact \`path/to/file:line\` references whenever proposals make claims about the repository. If any proposal is marked \`[DEGRADED / PARTIAL]\`, do NOT treat its omissions as agreement or consensus.
+export const DEFAULT_JUDGE_PROMPT = `Carefully compare all responses below against the user's original prompt and any follow-up rounds, then synthesize the strongest, most reliable answer. Ground claims in verifiable evidence (files, sources, or concrete reasoning) whenever relevant. If any response is marked \`[DEGRADED / PARTIAL]\`, do NOT treat its omissions as agreement or consensus.
 
-Write a clear, concrete review in Markdown with these exact sections:
-
-## 1. Executive Verdict
-Which overall direction is strongest and why (2–4 concise sentences).
-
-## 2. Consensus Points
-Where all or most proposals agree (foundational decisions you can lock in with high confidence).
-
-## 3. Key Divergences & Design Diff
-First provide a **Markdown comparison table** contrasting the proposals across: Architecture / Approach, Data & State Model, Operational Complexity, Scalability & Failure Modes, and Key Trade-offs.
-Then explain the 2–4 most consequential disagreements and what drives each choice. Preserve **Unresolved Dissent** where proposals genuinely conflict — do NOT manufacture polite compromise when trade-offs require a deliberate decision.
-
-## 4. Unique Blind Spots, Risks & Kill Criteria
-Highlight critical edge cases, concurrency/consistency hazards, security pitfalls, or codebase constraints noticed by only one or a minority of proposals (explicitly credit which Proposal caught each risk and cite \`file:line\` where applicable).
-Include concrete **Kill Criteria / Assumptions to Verify** that would invalidate the recommended design if false.
-
-## 5. Synthesized Recommended Design
-Produce a cohesive, actionable Tech Design combining the strongest elements across proposals. Explicitly state which ideas from which Proposal were adopted or rejected and why.
-
-## 6. Human Decision Questions
-List 2–5 concrete trade-off questions that models cannot decide for the team (e.g., cost vs latency budget, timeline/migration scope, backward compatibility, operational ownership) so the engineer can answer them directly in the next refinement turn.`;
+Write a clear, structured Markdown review covering:
+1. **Executive Verdict** — which direction or response is strongest and why (2–4 concise sentences).
+2. **Consensus** — key points where most responses agree with high confidence.
+3. **Key Differences & Trade-offs** — a concise Markdown comparison table followed by the most consequential disagreements (preserve genuine unresolved trade-offs rather than manufacturing polite compromise).
+4. **Unique Blind Spots, Risks & Fact-Checks** — critical insights, edge cases, risks, or factual issues caught by only one or a minority of responses (credit which Proposal caught each).
+5. **Synthesized Recommendation** — a cohesive final answer combining the strongest elements across responses, noting what was adopted or rejected and why.
+6. **Open Questions for Decision** — 2–5 concrete trade-offs or judgment calls left for the user to decide (omit if none apply).`;
 
 export interface BuiltJudgePayload {
   /** Maps displayed label (e.g. "Proposal A" or member label) -> memberId */
