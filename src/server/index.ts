@@ -48,6 +48,7 @@ export async function createServer(options: CreateServerOptions = {}): Promise<S
   if (webDist && existsSync(path.join(webDist, 'index.html'))) {
     const relRoot = path.relative(process.cwd(), webDist) || '.';
     app.use('/assets/*', serveStatic({ root: relRoot }));
+    app.use('/favicon.svg', serveStatic({ root: relRoot }));
     app.get('*', async (c) => {
       if (c.req.path.startsWith('/api/')) return c.json({ error: 'Not found' }, 404);
       const html = await readFile(path.join(webDist, 'index.html'), 'utf8');
