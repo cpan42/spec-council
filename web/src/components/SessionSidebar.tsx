@@ -1,5 +1,6 @@
 import { FolderGit2, MessageSquare, Plus, RefreshCw, Scale, Trash2, Users } from 'lucide-react';
 import type { AgentInfo, SessionSummary } from '@shared/types';
+import { buildSessionPath } from '../hooks/useRoute';
 
 interface SessionSidebarProps {
   sessions: SessionSummary[];
@@ -39,14 +40,18 @@ export function SessionSidebar({
 
       {/* New Council CTA */}
       <div className="p-3">
-        <button
-          type="button"
-          onClick={onNewCouncil}
+        <a
+          href="/new"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            onNewCouncil();
+          }}
           className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-500"
         >
           <Plus className="h-4 w-4" />
           New Council
-        </button>
+        </a>
       </div>
 
       {/* Session history */}
@@ -61,11 +66,17 @@ export function SessionSidebar({
             {sessions.map((s) => {
               const active = s.id === activeSessionId;
               const repoName = s.workspacePath.split('/').filter(Boolean).pop() ?? s.workspacePath;
+              const href = buildSessionPath(s.id, 'council');
               return (
-                <div
+                <a
                   key={s.id}
-                  onClick={() => onSelectSession(s.id)}
-                  className={`group relative cursor-pointer rounded-lg border px-2.5 py-2 transition ${
+                  href={href}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    onSelectSession(s.id);
+                  }}
+                  className={`group relative block cursor-pointer rounded-lg border px-2.5 py-2 transition ${
                     active
                       ? 'border-indigo-500/40 bg-indigo-500/10 text-zinc-100'
                       : 'border-transparent text-zinc-300 hover:border-zinc-800 hover:bg-zinc-900/70'
@@ -76,6 +87,7 @@ export function SessionSidebar({
                     <button
                       type="button"
                       onClick={(e) => {
+                        e.preventDefault();
                         e.stopPropagation();
                         onDeleteSession(s.id);
                       }}
@@ -105,7 +117,7 @@ export function SessionSidebar({
                       </span>
                     )}
                   </div>
-                </div>
+                </a>
               );
             })}
           </div>

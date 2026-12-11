@@ -7,16 +7,19 @@ import { ExportModal } from './components/ExportModal';
 import { LeaderPanel } from './components/LeaderPanel';
 import { ResponseBoard } from './components/ResponseBoard';
 import { SessionSidebar } from './components/SessionSidebar';
+import { buildSessionPath, useRoute, type SessionTab } from './hooks/useRoute';
 import { useSessionStream } from './hooks/useSessionStream';
 
 export function App() {
+  const { route, navigate } = useRoute();
+  const activeSessionId = route.page === 'session' ? route.sessionId : null;
+  const activeTab: SessionTab = route.page === 'session' ? route.tab : 'council';
+
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [refreshingAgents, setRefreshingAgents] = useState(false);
   const [defaultWorkspacePath, setDefaultWorkspacePath] = useState('');
   const [defaultJudgePrompt, setDefaultJudgePrompt] = useState('');
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'council' | 'leader'>('council');
   const [exportReviewId, setExportReviewId] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
 
@@ -48,17 +51,45 @@ export function App() {
     void loadSessions();
   }, [loadAgents, loadSessions]);
 
-  const { session, connected, error: streamError } = useSessionStream(activeSessionId, loadSessions);
+  // Normalize bare "/" to "/new" so every page has an explicit, distinct URL
+  useEffect(() => {
+    if (window.location.pathname === '/') {
+      navigate('/new', { replace: true });
+    }
+  }, [navigate]);
+
+  const { session, connected, error: streamError, notFound } = useSessionStream(activeSessionId, loadSessions);
+
+  // Keep browser tab title synced with current page / session
+  useEffect(() => {
+    if (route.page === 'new') {
+      document.title = 'New Council · Spec Council';
+    } else if (session) {
+      const suffix = activeTab === 'leader' ? 'Leader Diff' : 'Rounds';
+      document.title = `${session.title} (${suffix}) · Spec Council`;
+    } else {
+      document.title = `${route.sessionId} · Spec Council`;
+    }
+  }, [route, session, activeTab]);
+
+  // Close export modal if user navigates to a different session via Back/Forward
+  useEffect(() => {
+    setShowExport(false);
+  }, [activeSessionId]);
+
+  const switchTab = (tab: SessionTab) => {
+    if (!activeSessionId) return;
+    navigate(buildSessionPath(activeSessionId, tab));
+  };
 
   const handleSessionCreated = (created: CouncilSession) => {
-    setActiveSessionId(created.id);
-    setActiveTab('council');
+    navigate(buildSessionPath(created.id, 'council'));
     void loadSessions();
   };
 
   const handleDeleteSession = async (id: string) => {
     await api.deleteSession(id);
-    if (activeSessionId === id) setActiveSessionId(null);
+    if (activeSessionId === id) navigate('/new');
     void loadSessions();
   };
 
@@ -69,14 +100,8 @@ export function App() {
         activeSessionId={activeSessionId}
         agents={agents}
         refreshingAgents={refreshingAgents}
-        onNewCouncil={() => {
-          setActiveSessionId(null);
-          setActiveTab('council');
-        }}
-        onSelectSession={(id) => {
-          setActiveSessionId(id);
-          setActiveTab('council');
-        }}
+        onNewCouncil={() => navigate('/new')}
+        onSelectSession={(id) => navigate(buildSessionPath(id, 'council'))}
         onDeleteSession={(id) => void handleDeleteSession(id)}
         onRefreshAgents={() => void loadAgents(true)}
       />
@@ -89,6 +114,19 @@ export function App() {
               defaultWorkspacePath={defaultWorkspacePath}
               onSessionCreated={handleSessionCreated}
             />
+          </div>
+        ) : notFound ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-zinc-400">
+            <p>
+              Council session <code className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-200">{activeSessionId}</code> was not found.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/new')}
+              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+            >
+              Start a New Council
+            </button>
           </div>
         ) : !session ? (
           <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
@@ -119,11 +157,15 @@ export function App() {
               </div>
 
               <div className="flex items-center gap-2">
-                {/* Stage tabs */}
+                {/* Stage tabs (real links so URL reflects active view & supports Cmd+Click) */}
                 <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('council')}
+                  <a
+                    href={buildSessionPath(session.id, 'council')}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      switchTab('council');
+                    }}
                     className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                       activeTab === 'council'
                         ? 'bg-zinc-800 text-zinc-100 shadow-xs'
@@ -132,10 +174,14 @@ export function App() {
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
                     Council Rounds ({session.rounds.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('leader')}
+                  </a>
+                  <a
+                    href={buildSessionPath(session.id, 'leader')}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      switchTab('leader');
+                    }}
                     className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                       activeTab === 'leader'
                         ? 'bg-indigo-600/25 text-indigo-200 ring-1 ring-indigo-500/40'
@@ -144,7 +190,7 @@ export function App() {
                   >
                     <Scale className="h-3.5 w-3.5" />
                     Leader Diff ({session.leaderReviews.length})
-                  </button>
+                  </a>
                 </div>
 
                 <button
@@ -164,7 +210,7 @@ export function App() {
             {/* Stage body */}
             <div className="min-h-0 flex-1 overflow-hidden">
               {activeTab === 'council' ? (
-                <ResponseBoard session={session} onGoToLeader={() => setActiveTab('leader')} />
+                <ResponseBoard session={session} onGoToLeader={() => switchTab('leader')} />
               ) : (
                 <LeaderPanel
                   session={session}

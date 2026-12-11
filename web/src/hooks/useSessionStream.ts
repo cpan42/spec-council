@@ -162,28 +162,46 @@ function applyStreamEvent(prev: CouncilSession | null, evt: StreamEvent): Counci
 export function useSessionStream(
   sessionId: string | null,
   onMetaChange?: () => void,
-): { session: CouncilSession | null; connected: boolean; error: string | null } {
+): { session: CouncilSession | null; connected: boolean; error: string | null; notFound: boolean } {
   const [session, setSession] = useState<CouncilSession | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     if (!sessionId) {
       setSession(null);
       setConnected(false);
       setError(null);
+      setNotFound(false);
       return;
     }
 
+    let cancelled = false;
+    setSession(null);
     setError(null);
+    setNotFound(false);
+
+    // Quick existence check so direct URLs to deleted/unknown sessions fail fast with a clear UI state
+    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}`)
+      .then((res) => {
+        if (!cancelled && res.status === 404) {
+          setNotFound(true);
+          es.close();
+        }
+      })
+      .catch(() => undefined);
+
     const es = new EventSource(`/api/sessions/${encodeURIComponent(sessionId)}/stream`);
 
     es.onopen = () => {
+      if (cancelled) return;
       setConnected(true);
       setError(null);
     };
 
     es.addEventListener('council', (msg) => {
+      if (cancelled) return;
       try {
         const evt = JSON.parse((msg as MessageEvent).data) as StreamEvent;
         setSession((prev) => applyStreamEvent(prev, evt));
@@ -200,15 +218,17 @@ export function useSessionStream(
     });
 
     es.onerror = () => {
+      if (cancelled) return;
       setConnected(false);
       setError('Stream disconnected — reconnecting…');
     };
 
     return () => {
+      cancelled = true;
       es.close();
       setConnected(false);
     };
   }, [sessionId]);
 
-  return { session, connected, error };
+  return { session, connected, error, notFound };
 }
