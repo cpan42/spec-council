@@ -103,15 +103,17 @@ export function buildJudgePrompt(
   const sections: string[] = [];
   sections.push((opts.judgePrompt?.trim() || DEFAULT_JUDGE_PROMPT).trim());
 
-  // Original prompt(s) context
-  const problemLines: string[] = [];
-  for (const r of rounds) {
-    const tag = r.index === 1 ? 'Initial Problem Statement' : `Follow-up Round #${r.index} (${r.kind})`;
-    problemLines.push(`### ${tag}\n${r.prompt.trim()}`);
+  // Shared initial prompt appears once to avoid duplicating large prompts/attachments per participant
+  const initialRound = rounds.find((r) => r.index === 1) ?? rounds[0];
+  if (initialRound) {
+    sections.push(`---\n\n# Original Prompt\n\n${initialRound.prompt.trim()}`);
   }
-  sections.push(`---\n\n# Problem & Follow-Up Context\n\n${problemLines.join('\n\n')}`);
 
-  // Individual proposals grouped cleanly per participant so Leader can compare end-to-end designs
+  const hasFollowUps = rounds.some((r) => r.id !== initialRound?.id);
+  const hasTargeted = rounds.some((r) => r.kind === 'targeted');
+
+  // Individual conversations grouped cleanly per participant; follow-up prompts appear ONLY inside
+  // the conversations of participants who were actually asked them.
   const proposalBlocks: string[] = [];
   for (const m of orderedMembers) {
     const label = labelByMemberId.get(m.id)!;
@@ -131,12 +133,16 @@ export function buildJudgePrompt(
         ? `> ⚠️ **[DEGRADED / PARTIAL RESPONSE — status: \`${resp.status}\`${resp.error ? `, error: ${resp.error}` : ''}]** This response did not complete cleanly. Do NOT treat missing sections or omissions as consensus.\n\n`
         : '';
 
-      if (rounds.length > 1) {
-        perRoundChunks.push(
-          `### Round #${r.index}${r.kind === 'targeted' ? ` (Targeted prompt: ${r.prompt.trim().slice(0, 120)})` : ''}\n\n${degradedBanner}${resp.content.trim()}`,
-        );
+      if (r.id === initialRound?.id) {
+        if (hasFollowUps) {
+          perRoundChunks.push(`### Round #${r.index} — ${label}\n\n${degradedBanner}${resp.content.trim()}`);
+        } else {
+          perRoundChunks.push(`${degradedBanner}${resp.content.trim()}`);
+        }
       } else {
-        perRoundChunks.push(`${degradedBanner}${resp.content.trim()}`);
+        perRoundChunks.push(
+          `### Round #${r.index} — User Follow-up (${r.kind})\n${r.prompt.trim()}\n\n### Round #${r.index} — ${label}\n\n${degradedBanner}${resp.content.trim()}`,
+        );
       }
     }
 
@@ -147,11 +153,18 @@ export function buildJudgePrompt(
       partial: anyPartial,
     });
 
+    const turnBadge = hasFollowUps ? ` (${perRoundChunks.length} ${perRoundChunks.length === 1 ? 'turn' : 'turns'})` : '';
     const headingSuffix = anyPartial ? ' [DEGRADED / PARTIAL]' : '';
-    proposalBlocks.push(`## ${label}${headingSuffix}\n\n${perRoundChunks.join('\n\n')}`);
+    proposalBlocks.push(`## ${label}${turnBadge}${headingSuffix}\n\n${perRoundChunks.join('\n\n')}`);
   }
 
-  sections.push(`---\n\n# Competing Proposals (${orderedMembers.length})\n\n${proposalBlocks.join('\n\n---\n\n')}`);
+  const fairnessNote = hasTargeted
+    ? '> Note: Targeted follow-up questions appear only inside the specific participant’s conversation where they were asked. Do NOT penalize other participants for follow-up questions they were never asked.\n\n'
+    : '';
+
+  sections.push(
+    `---\n\n# Council Conversations (${orderedMembers.length})\n\n${fairnessNote}${proposalBlocks.join('\n\n---\n\n')}`,
+  );
 
   return {
     proposalMapping,

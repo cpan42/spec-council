@@ -100,11 +100,9 @@ export function LeaderLauncher({
   const isPromptModified = Boolean(defaultJudgePrompt && judgePrompt.trim() !== defaultJudgePrompt.trim());
 
   const buildContextPreview = () => {
-    const lines = session.rounds.map((r) => {
-      const tag = r.index === 1 ? 'Initial Problem Statement' : `Follow-up Round #${r.index} (${r.kind})`;
-      return `### ${tag}\n${r.prompt.trim()}`;
-    });
-    return `# Problem & Follow-Up Context\n\n${lines.join('\n\n')}`;
+    const initialRound = session.rounds.find((r) => r.index === 1) ?? session.rounds[0];
+    if (!initialRound) return '# Original Prompt\n\n(No prompt yet)';
+    return `# Original Prompt\n\n${initialRound.prompt.trim()}`;
   };
 
   const buildProposalsPreview = () => {
@@ -112,6 +110,9 @@ export function LeaderLauncher({
       if (!resp || !resp.content.trim()) return false;
       return includePartialResponses ? true : resp.status === 'done';
     };
+    const initialRound = session.rounds.find((r) => r.index === 1) ?? session.rounds[0];
+    const hasFollowUps = session.rounds.some((r) => r.id !== initialRound?.id);
+    const hasTargeted = session.rounds.some((r) => r.kind === 'targeted');
     const participating = session.members.filter((m) => session.rounds.some((r) => isEligible(r.responses[m.id])));
     const blocks = participating.map((m, idx) => {
       const letter = String.fromCharCode(65 + idx);
@@ -126,17 +127,25 @@ export function LeaderLauncher({
         const banner = isPartial
           ? `> ⚠️ **[DEGRADED / PARTIAL RESPONSE — status: \`${resp.status}\`]**\n\n`
           : '';
-        if (session.rounds.length > 1) {
-          chunks.push(
-            `### Round #${r.index}${r.kind === 'targeted' ? ` (Targeted prompt: ${r.prompt.trim().slice(0, 120)})` : ''}\n\n${banner}${resp.content.trim()}`,
-          );
+        if (r.id === initialRound?.id) {
+          if (hasFollowUps) {
+            chunks.push(`### Round #${r.index} — ${label}\n\n${banner}${resp.content.trim()}`);
+          } else {
+            chunks.push(`${banner}${resp.content.trim()}`);
+          }
         } else {
-          chunks.push(`${banner}${resp.content.trim()}`);
+          chunks.push(
+            `### Round #${r.index} — User Follow-up (${r.kind})\n${r.prompt.trim()}\n\n### Round #${r.index} — ${label}\n\n${banner}${resp.content.trim()}`,
+          );
         }
       }
-      return `## ${label}${anyPartial ? ' [DEGRADED / PARTIAL]' : ''}\n\n${chunks.join('\n\n')}`;
+      const turnBadge = hasFollowUps ? ` (${chunks.length} ${chunks.length === 1 ? 'turn' : 'turns'})` : '';
+      return `## ${label}${turnBadge}${anyPartial ? ' [DEGRADED / PARTIAL]' : ''}\n\n${chunks.join('\n\n')}`;
     });
-    return `# Competing Proposals (${participating.length})\n\n${blocks.join('\n\n---\n\n')}`;
+    const fairnessNote = hasTargeted
+      ? '> Note: Targeted follow-up questions appear only inside the specific participant’s conversation where they were asked. Do NOT penalize other participants for follow-up questions they were never asked.\n\n'
+      : '';
+    return `# Council Conversations (${participating.length})\n\n${fairnessNote}${blocks.join('\n\n---\n\n')}`;
   };
 
   const previewContent =
@@ -312,17 +321,17 @@ export function LeaderLauncher({
                       setPreviewSection('context');
                     }}
                     className="group flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-left text-zinc-300 transition hover:border-indigo-500/50 hover:bg-zinc-900 hover:text-zinc-100"
-                    title="Click to inspect read-only Problem & Follow-Up Context"
+                    title="Click to inspect read-only Original Prompt"
                   >
                     <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400 group-hover:bg-indigo-500/25 group-hover:text-indigo-200">
                       2
                     </span>
                     <div>
                       <div className="font-mono text-[11px] font-medium leading-tight text-zinc-200">
-                        # Problem &amp; Follow-Up Context
+                        # Original Prompt
                       </div>
                       <div className="text-[10px] text-zinc-500">
-                        Auto-appended · {session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'} · Click to inspect
+                        Shared Round #1 question · Click to inspect
                       </div>
                     </div>
                     <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:text-indigo-300" />
@@ -337,20 +346,20 @@ export function LeaderLauncher({
                       setPreviewSection('proposals');
                     }}
                     className="group flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 text-left text-zinc-300 transition hover:border-indigo-500/50 hover:bg-zinc-900 hover:text-zinc-100"
-                    title="Click to inspect read-only Competing Proposals payload"
+                    title="Click to inspect read-only Council Conversations payload"
                   >
                     <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-800 font-mono text-[10px] font-bold text-zinc-400 group-hover:bg-indigo-500/25 group-hover:text-indigo-200">
                       3
                     </span>
                     <div>
                       <div className="font-mono text-[11px] font-medium leading-tight text-zinc-200">
-                        # Competing Proposals ({eligibleMembersCount})
+                        # Council Conversations ({eligibleMembersCount})
                       </div>
                       <div className="text-[10px] text-zinc-500">
-                        Auto-appended ·{' '}
+                        Per-member full history ({session.rounds.length} {session.rounds.length === 1 ? 'round' : 'rounds'}) ·{' '}
                         {blindMode
-                          ? `Shuffled Blind (${blindPreviewLabels ? `Proposal ${blindPreviewLabels}${eligibleMembersCount > 3 ? '/…' : ''}` : 'A/B'})`
-                          : 'Real agent/model names'}{' '}
+                          ? `Blind (${blindPreviewLabels ? `Proposal ${blindPreviewLabels}${eligibleMembersCount > 3 ? '/…' : ''}` : 'A/B'})`
+                          : 'Named'}{' '}
                         · Click to inspect
                       </div>
                     </div>
@@ -409,8 +418,8 @@ export function LeaderLauncher({
                 <div>
                   <h4 className="font-mono text-sm font-semibold text-zinc-100">
                     {previewSection === 'context'
-                      ? '# Problem & Follow-Up Context'
-                      : `# Competing Proposals (${eligibleMembersCount})`}
+                      ? '# Original Prompt'
+                      : `# Council Conversations (${eligibleMembersCount})`}
                   </h4>
                   <p className="text-[11px] text-zinc-500">
                     Read-only preview · {previewContent.length.toLocaleString()} chars

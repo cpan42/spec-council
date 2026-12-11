@@ -99,6 +99,37 @@ describe('buildJudgePrompt & buildExportMarkdown', () => {
     );
   });
 
+  it('scopes targeted follow-ups exclusively inside the targeted participant conversation', () => {
+    const s = sampleSession();
+    s.rounds.push({
+      id: 'r2',
+      index: 2,
+      kind: 'targeted',
+      prompt: 'How does your ring buffer handle slow consumers?',
+      targetMemberIds: ['m1'],
+      responses: {
+        m1: {
+          memberId: 'm1',
+          status: 'done',
+          content: 'Drop oldest frames and emit lag metrics.',
+          activities: [],
+        },
+      },
+      createdAt: 1500,
+    });
+
+    const payload = buildJudgePrompt(s, { blindMode: false });
+    const [originalSection, conversationsSection] = payload.fullPrompt.split('# Council Conversations');
+    // Targeted follow-up must NOT pollute the shared Original Prompt section
+    expect(originalSection).toContain('# Original Prompt');
+    expect(originalSection).not.toContain('How does your ring buffer handle slow consumers?');
+    // It must appear inside m1's conversation with fairness note and NOT inside m2's
+    expect(conversationsSection).toContain('Do NOT penalize other participants');
+    expect(conversationsSection).toContain('### Round #2 — User Follow-up (targeted)\nHow does your ring buffer handle slow consumers?');
+    expect(conversationsSection).toContain('Claude Code · opus (claude/opus) (2 turns)');
+    expect(conversationsSection).toContain('OpenCode · deepseek-v4-pro (opencode/deepseek/deepseek-v4-pro) (1 turn)');
+  });
+
   it('exports final design with separate proposal files under proposals/ linked from design.md', () => {
     const bundle = buildExportBundle(sampleSession(), {
       includeDecisionAppendix: true,
