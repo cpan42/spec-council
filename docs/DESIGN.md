@@ -32,7 +32,7 @@ Every Council Member round **and** every Leader Judge turn passes through three 
 | **Pi** | `pi` | `-p --mode json` (`stdin`) | `--tools read,grep,find,ls` (strict allowlist; `write`, `edit`, and `bash` disabled) | Isolated via `--no-mcp` (opt-in via `SPEC_COUNCIL_ALLOW_MCP=1`) |
 
 **Why every adapter pipes prompts over `stdin`**:
-Leader Judge prompts combine full multi-round proposals from 3–6+ agents and easily exceed tens or hundreds of kilobytes. Passing prompts as CLI arguments hits OS `ARG_MAX` / `E2BIG` failures. All five adapters therefore stream prompts over `stdin` (including NDJSON `stdin` for `agy`).
+Leader Judge prompts combine full multi-round proposals from 3–6+ agents and easily exceed tens or hundreds of kilobytes. Passing prompts as CLI arguments hits OS `ARG_MAX` / `E2BIG` failures. All six adapters therefore stream prompts over `stdin` (including NDJSON `stdin` for `agy`).
 
 **Why external MCP servers are isolated by default**:
 User-configured external MCP servers (databases, Slack, ticketing, filesystem writers) slow down parallel agent startup and may expose unintended side-effect tools during read-only reviews. Disabling them by default makes concurrent deliberation faster, cleaner, and safer; power users can opt in with `SPEC_COUNCIL_ALLOW_MCP=1`.
